@@ -1,9 +1,11 @@
-// MED desktop, Phase 1: the app is linked to a hospital with a one-time code and staff sign in with their name and code, through the
-// hospital's sync gateway (med-sync, /api/sync/v1). No database credentials and no patient data are kept here yet.
-// Tokens never reach the screens: the device token lives in Windows Credential Manager, the code session only in memory, so closing
-// the app signs the person out.
+// MED desktop. Phase 1: the app is linked to a hospital with a one-time code and staff sign in with their name and code, through the
+// hospital's sync gateway (med-sync, /api/sync/v1). Phase 2: an encrypted local database (med-store, SQLCipher) keeps what is recorded
+// as append-only events, and a queue sends them when the hospital answers, without duplicates. No database credentials are kept here.
+// Tokens and keys never reach the screens: the device token and the database key live in Windows Credential Manager, the code session
+// only in memory, so closing the app signs the person out.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use med_store::{Counts, EventResult, Store};
 use med_sync::{Gateway, Roster, Staff, SyncError, DEFAULT_BASE};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -13,9 +15,13 @@ use tauri::{Manager, State};
 
 const KEYRING_SERVICE: &str = "MED";
 const KEYRING_DEVICE: &str = "device-token";
+const KEYRING_DB_KEY: &str = "db-key";
+const SYNC_EVERY_SECS: u64 = 30;
+const SYNC_BATCH: usize = 25;
 
 struct Desk {
     token: String,
+    user: String,
     name: String,
     must_change_pin: bool,
 }
@@ -24,6 +30,10 @@ struct AppState {
     gateway: Gateway,
     desk: Mutex<Option<Desk>>,
     staff: Mutex<Vec<Staff>>,
+    /// The encrypted local database; `None` with a reason when it could not be opened (the file is never replaced).
+    store: Mutex<Result<Store, String>>,
+    /// One sending round at a time.
+    syncing: tokio::sync::Mutex<()>,
 }
 
 /// What the screens may know: names only, never a token.
@@ -147,7 +157,7 @@ async fn sign_in(app: tauri::AppHandle, state: State<'_, AppState>, user: String
     let token = device_token().ok_or(SyncError::Device)?;
     let name = lock(&state.staff).iter().find(|s| s.id == user).map(|s| s.name.clone()).ok_or(SyncError::Wrong)?;
     let r = state.gateway.sign_in(&token, &user, &pin).await.map_err(|e| on_error(&app, &state, e))?;
-    *lock(&state.desk) = Some(Desk { token: r.token, name, must_change_pin: r.must_change_pin });
+    *lock(&state.desk) = Some(Desk { token: r.token, user, name, must_change_pin: r.must_change_pin });
     Ok(status_of(&app, &state))
 }
 
@@ -171,11 +181,119 @@ async fn sign_out(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<S
     Ok(status_of(&app, &state))
 }
 
+/// Opens the encrypted database, making its key on the very first start. If the file exists but its key is gone, nothing is
+/// replaced: the error is shown, so recorded events are never thrown away by accident.
+fn open_store(app: &tauri::AppHandle) -> Result<Store, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("med.db");
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_DB_KEY).map_err(|e| e.to_string())?;
+    let key = match entry.get_password() {
+        Ok(hex) => med_store::key_from_hex(&hex).ok_or("the database key is damaged")?,
+        Err(keyring::Error::NoEntry) if !path.exists() => {
+            let k = med_store::new_key();
+            entry.set_password(&med_store::key_to_hex(&k)).map_err(|e| e.to_string())?;
+            k
+        }
+        Err(keyring::Error::NoEntry) => return Err("the database key is missing on this computer".into()),
+        Err(e) => return Err(e.to_string()),
+    };
+    Store::open(&path, &key).map_err(|e| format!("{e:?}"))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QueueStatus {
+    ready: bool,
+    problem: Option<String>,
+    counts: Counts,
+}
+
+fn queue_of(state: &AppState) -> QueueStatus {
+    match &*lock(&state.store) {
+        Ok(s) => QueueStatus { ready: true, problem: None, counts: s.counts().unwrap_or_default() },
+        Err(e) => QueueStatus { ready: false, problem: Some(e.clone()), counts: Counts::default() },
+    }
+}
+
+#[tauri::command]
+fn queue_status(state: State<'_, AppState>) -> QueueStatus {
+    queue_of(&state)
+}
+
+/// Records one event for the signed-in person. It is saved on this computer first, whatever the network does.
+#[tauri::command]
+fn record_event(state: State<'_, AppState>, kind: String, subject: String, payload: serde_json::Value) -> Result<String, SyncError> {
+    let person = lock(&state.desk).as_ref().map(|d| d.user.clone()).ok_or(SyncError::Ended)?;
+    let store = lock(&state.store);
+    let s = store.as_ref().map_err(|_| SyncError::Failed)?;
+    s.record(&kind, &subject, &payload, &person, now_ms()).map_err(|_| SyncError::Format)
+}
+
+/// One sending round: the oldest waiting events go to the gateway, and its answers are written back in one transaction.
+async fn sync_round(app: &tauri::AppHandle, state: &AppState) -> Result<(), SyncError> {
+    let _one = state.syncing.lock().await;
+    let device = device_token().ok_or(SyncError::Device)?;
+    let desk = lock(&state.desk).as_ref().filter(|d| !d.must_change_pin).map(|d| d.token.clone()).ok_or(SyncError::Ended)?;
+    loop {
+        let batch = match &*lock(&state.store) {
+            Ok(s) => s.pending(SYNC_BATCH).map_err(|_| SyncError::Failed)?,
+            Err(_) => return Err(SyncError::Failed),
+        };
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let sent = state.gateway.send_events(&device, &desk, &batch).await.map_err(|e| on_error(app, state, e))?;
+        let results: Vec<EventResult> = sent.results.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+        let mut store = lock(&state.store);
+        let s = store.as_mut().map_err(|_| SyncError::Failed)?;
+        if let Some(server) = med_store::parse_iso_ms(&sent.server_time) {
+            let _ = s.set_clock_offset(server - now_ms());
+        }
+        s.apply_results(&results).map_err(|_| SyncError::Failed)?;
+        // Stop when the server answered only part of the batch or asked to try again later: those wait for the next round,
+        // so one round never spins on the same events.
+        let again = results.iter().any(|r| matches!(r, EventResult::NotDone { .. }));
+        if again || results.len() < batch.len() {
+            return Ok(());
+        }
+    }
+}
+
+#[tauri::command]
+async fn sync_now(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<QueueStatus, SyncError> {
+    sync_round(&app, &state).await?;
+    Ok(queue_of(&state))
+}
+
 fn main() {
     let gateway = Gateway::new(option_env!("MED_SYNC_BASE").unwrap_or(DEFAULT_BASE)).expect("MED sync address");
     tauri::Builder::default()
-        .manage(AppState { gateway, desk: Mutex::new(None), staff: Mutex::new(Vec::new()) })
-        .invoke_handler(tauri::generate_handler![status, pair, roster, sign_in, change_pin, sign_out])
+        .manage(AppState {
+            gateway,
+            desk: Mutex::new(None),
+            staff: Mutex::new(Vec::new()),
+            store: Mutex::new(Err("not opened yet".into())),
+            syncing: tokio::sync::Mutex::new(()),
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            *lock(&handle.state::<AppState>().store) = open_store(&handle);
+            // Sends waiting events every 30 seconds while someone is signed in; offline it simply tries again later.
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(SYNC_EVERY_SECS)).await;
+                    let state = handle.state::<AppState>();
+                    let _ = sync_round(&handle, &state).await;
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![status, pair, roster, sign_in, change_pin, sign_out, queue_status, record_event, sync_now])
         .run(tauri::generate_context!())
         .expect("MED could not start");
 }

@@ -73,3 +73,8 @@ h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
 button.quiet { border-color: var(--line); color: var(--muted); }
 button:disabled { opacity: 0.5; cursor: default; }
 .status { margin-top: 14px; min-height: 1.4em; }
+
+.queue { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 12px; }
+.queue div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.queue dt { color: var(--muted); font-size: 13px; }
+.queue dd { margin: 4px 0 0; font-size: 22px; font-variant-numeric: tabular-nums; }

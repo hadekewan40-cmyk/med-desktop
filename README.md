@@ -1,10 +1,16 @@
-# MED desktop (Phase 1)
+# MED desktop (Phase 2)
 
 The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the Store signs the MSIX, so Smart App Control lets it run).
 
 - **Phase 0** proved the Store install with Smart App Control on, and local storage inside the MSIX package.
-- **Phase 1** (this version) links the computer to a hospital and lets staff sign in by name and code through the hospital's
-  sync gateway (`apps/hospital/src/app/api/sync/v1`). No database credentials and no patient data are kept on the computer yet.
+- **Phase 1** links the computer to a hospital and lets staff sign in by name and code through the hospital's
+  sync gateway (`apps/hospital/src/app/api/sync/v1`).
+- **Phase 2** (this version) adds the encrypted local database (`src-tauri/store`, crate `med-store`): SQLCipher, one file
+  `med.db` in the app's data folder, its 32-byte key kept in Windows Credential Manager (`MED` / `db-key`). Every recorded action
+  is an event that cannot be changed or deleted (database triggers enforce it). Waiting events go to `POST /api/sync/v1/events`
+  every 30 seconds, or on "Send now", 25 at a time; the server's answer per event marks it sent, held for review, rejected, or
+  waiting for another try (50 tries at most). If the key is missing while the file exists, the app refuses to open it rather
+  than replace it. No database credentials are kept on the computer.
 
 How it is linked: on the website, the hospital account (two-step session) opens Staff, "Link the desktop app", picks the device role
 and duration, and gets a 10-character code that works once within 10 minutes (migration 7200). The code is typed into the app, which
@@ -14,7 +20,9 @@ session is kept in memory only, so closing the app signs them out. Plan: `/mnt/p
 ## Layout
 
 - `ui/`: the static screens (no build step): link, names, code, own new code, signed in.
-- `src-tauri/`: the Rust shell. Commands: `status`, `pair`, `roster`, `sign_in`, `change_pin`, `sign_out`.
+- `src-tauri/`: the Rust shell. Commands: `status`, `pair`, `roster`, `sign_in`, `change_pin`, `sign_out`, `queue_status`,
+  `record_event`, `sync_now`.
+- `src-tauri/store/`: `med-store`, the encrypted local event log and send queue. `cargo test -p med-store` runs on any computer.
 - `src-tauri/sync/`: `med-sync`, the gateway client (HTTPS only; Windows and macOS use the system TLS). Tested on its own:
   `cargo test -p med-sync` runs on any computer, without WebView.
 - `msix/`: the package manifest template and `identity.json` (Partner Center identity values).
@@ -30,4 +38,4 @@ The package is left unsigned on purpose: Partner Center signs MSIX on submission
 Before the first Store upload, put the three Product identity values from Partner Center into `msix/identity.json`
 (Identity Name, Publisher `CN=...`, Publisher display name). The workflow refuses placeholders only when run with `store: true`.
 
-Version: `0.1.<run number>.0` (the Store requires the last part to be 0).
+Version: `0.2.<run number>.0` (the Store requires the last part to be 0).

@@ -1,0 +1,14 @@
+[package]
+name = "med-store"
+version = "0.1.0"
+description = "MED desktop: the encrypted local database (SQLCipher) and its append-only event log"
+edition = "2021"
+publish = false
+
+[dependencies]
+# SQLCipher (AES-256) built from source with its own OpenSSL, so the app needs nothing installed on the computer.
+rusqlite = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+getrandom = "0.3"

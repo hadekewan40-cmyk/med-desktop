@@ -1,0 +1,279 @@
+//! The encrypted local database of the MED desktop app (Phase 2 of the native app plan: the base of full offline).
+//!
+//! - The whole file is encrypted with SQLCipher (AES-256). The key is 32 random bytes made on first start and kept by the app in
+//!   Windows Credential Manager, never next to the file. Without the key the file is unreadable noise.
+//! - Everything a person records is an EVENT, appended to `events`. The database refuses to delete an event or change what it says;
+//!   only its sending state moves on. Nothing recorded offline can be lost or quietly rewritten.
+//! - Events wait in the queue (`queued`) until the hospital's gateway answers for them. Each has its own id, so sending twice is
+//!   harmless: the gateway answers "duplicate" (offline.submit_event is idempotent on the event id).
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+pub const KEY_LEN: usize = 32;
+/// Kinds the hospital's gateway accepts today (apps/hospital/src/server/offline-submit.ts).
+pub const KINDS: [&str; 4] = ["vitals", "check_in", "dose", "note"];
+const MAX_PAYLOAD: usize = 20_000;
+/// After this many tries that the server asked to retry, an event stops being sent automatically and waits for a person.
+pub const MAX_ATTEMPTS: i64 = 50;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StoreError {
+    /// The key does not open this file (a different key, or the file is not ours).
+    WrongKey,
+    Invalid(&'static str),
+    Db(String),
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        StoreError::Db(e.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// A new random key for a new database.
+pub fn new_key() -> [u8; KEY_LEN] {
+    let mut k = [0u8; KEY_LEN];
+    getrandom::fill(&mut k).expect("the system's random source");
+    k
+}
+
+pub fn key_to_hex(k: &[u8; KEY_LEN]) -> String {
+    k.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn key_from_hex(s: &str) -> Option<[u8; KEY_LEN]> {
+    if s.len() != KEY_LEN * 2 || !s.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut k = [0u8; KEY_LEN];
+    for (i, k) in k.iter_mut().enumerate() {
+        *k = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(k)
+}
+
+/// One event as the gateway wants it (`SendEvent`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    pub id: String,
+    pub kind: String,
+    pub subject: String,
+    pub payload: serde_json::Value,
+    pub device_time: String,
+    pub clock_offset_ms: Option<i64>,
+}
+
+/// The gateway's answer for one event (`EventResult`).
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum EventResult {
+    Done { id: String, ok: bool, status: String, #[serde(rename = "caseId")] case_id: Option<String>, message: Option<String> },
+    NotDone { id: String, ok: bool, retry: bool, message: String },
+}
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+pub struct Counts {
+    pub queued: i64,
+    pub sent: i64,
+    /// Kept with a review case on the server (a conflict): both records exist, a person decides.
+    pub held: i64,
+    pub rejected: i64,
+    /// Needs a person: the server refused it for good, or it was tried too many times.
+    pub failed: i64,
+}
+
+pub struct Store {
+    db: Connection,
+}
+
+const SCHEMA: &str = r#"
+create table if not exists events (
+  seq          integer primary key autoincrement,
+  id           text not null unique,
+  kind         text not null,
+  subject      text not null,
+  payload      text not null,
+  device_time  text not null,
+  person       text not null,
+  recorded_at  integer not null,
+  state        text not null default 'queued' check (state in ('queued','sent','held','rejected','failed')),
+  attempts     integer not null default 0,
+  case_id      text,
+  last_message text
+);
+create index if not exists events_queued on events (seq) where state = 'queued';
+
+-- An event is never deleted and what it says never changes; only its sending state moves on.
+create trigger if not exists events_no_delete before delete on events
+begin select raise(abort, 'events are never deleted'); end;
+create trigger if not exists events_fixed before update of id, kind, subject, payload, device_time, person, recorded_at on events
+begin select raise(abort, 'an event cannot be changed'); end;
+
+create table if not exists meta (key text primary key, value text not null);
+"#;
+
+impl Store {
+    /// Opens (or creates) the encrypted database at `path` with `key`. A wrong key is `WrongKey`, and the file is left untouched.
+    pub fn open(path: &Path, key: &[u8; KEY_LEN]) -> Result<Self> {
+        let db = Connection::open(path)?;
+        db.execute_batch(&format!("pragma key = \"x'{}'\";", key_to_hex(key)))?;
+        // SQLCipher only checks the key on the first read.
+        if db.query_row("select count(*) from sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+            return Err(StoreError::WrongKey);
+        }
+        db.execute_batch("pragma journal_mode = wal; pragma synchronous = full; pragma foreign_keys = on;")?;
+        db.execute_batch(SCHEMA)?;
+        Ok(Self { db })
+    }
+
+    /// Appends one event to the queue and returns its id. `person` is the signed-in staff member's id (who recorded it).
+    pub fn record(&self, kind: &str, subject: &str, payload: &serde_json::Value, person: &str, now_ms: i64) -> Result<String> {
+        if !KINDS.contains(&kind) {
+            return Err(StoreError::Invalid("kind"));
+        }
+        if uuid::Uuid::parse_str(subject).is_err() || uuid::Uuid::parse_str(person).is_err() {
+            return Err(StoreError::Invalid("id"));
+        }
+        if !payload.is_object() {
+            return Err(StoreError::Invalid("payload"));
+        }
+        let text = payload.to_string();
+        if text.len() > MAX_PAYLOAD {
+            return Err(StoreError::Invalid("payload too large"));
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let device_time = iso_ms(now_ms);
+        self.db.execute(
+            "insert into events (id, kind, subject, payload, device_time, person, recorded_at) values (?1,?2,?3,?4,?5,?6,?7)",
+            params![id, kind, subject, text, device_time, person, now_ms],
+        )?;
+        Ok(id)
+    }
+
+    /// The oldest waiting events, at most `limit`, ready to send (with the last known clock difference to the server).
+    pub fn pending(&self, limit: usize) -> Result<Vec<Event>> {
+        let offset = self.clock_offset()?;
+        let mut st = self.db.prepare("select id, kind, subject, payload, device_time from events where state = 'queued' order by seq limit ?1")?;
+        let rows = st.query_map([limit as i64], |r| {
+            let payload: String = r.get(3)?;
+            Ok(Event {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                subject: r.get(2)?,
+                payload: serde_json::from_str(&payload).unwrap_or(serde_json::Value::Null),
+                device_time: r.get(4)?,
+                clock_offset_ms: offset,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Records the gateway's answers in one transaction. Unknown ids are ignored.
+    pub fn apply_results(&mut self, results: &[EventResult]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for r in results {
+            match r {
+                EventResult::Done { id, status, case_id, message, .. } => {
+                    let state = match status.as_str() {
+                        "applied" | "duplicate" => "sent",
+                        "held" => "held",
+                        "rejected" => "rejected",
+                        _ => "failed",
+                    };
+                    tx.execute(
+                        "update events set state = ?2, case_id = ?3, last_message = ?4, attempts = attempts + 1 where id = ?1 and state = 'queued'",
+                        params![id, state, case_id, message],
+                    )?;
+                }
+                EventResult::NotDone { id, retry, message, .. } => {
+                    tx.execute(
+                        "update events set attempts = attempts + 1, last_message = ?3,
+                           state = case when not ?2 or attempts + 1 >= ?4 then 'failed' else 'queued' end
+                         where id = ?1 and state = 'queued'",
+                        params![id, retry, message, MAX_ATTEMPTS],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn counts(&self) -> Result<Counts> {
+        let mut c = Counts::default();
+        let mut st = self.db.prepare("select state, count(*) from events group by state")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let n: i64 = r.get(1)?;
+            match r.get::<_, String>(0)?.as_str() {
+                "queued" => c.queued = n,
+                "sent" => c.sent = n,
+                "held" => c.held = n,
+                "rejected" => c.rejected = n,
+                _ => c.failed += n,
+            }
+        }
+        Ok(c)
+    }
+
+    /// The server's clock minus this computer's, from the last answer (sent with every event so the server can correct times).
+    pub fn set_clock_offset(&self, ms: i64) -> Result<()> {
+        self.db.execute("insert into meta (key, value) values ('clock_offset_ms', ?1) on conflict (key) do update set value = excluded.value", [ms.to_string()])?;
+        Ok(())
+    }
+
+    pub fn clock_offset(&self) -> Result<Option<i64>> {
+        let v: Option<String> = self.db.query_row("select value from meta where key = 'clock_offset_ms'", [], |r| r.get(0)).optional()?;
+        Ok(v.and_then(|s| s.parse().ok()))
+    }
+}
+
+/// Milliseconds since 1970 as an ISO-8601 UTC time (no date library needed).
+pub fn iso_ms(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let milli = ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{milli:03}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// Reads the gateway's `serverTime` ("2026-12-04T19:00:00.000Z") back into milliseconds since 1970. Anything else is `None`.
+pub fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    if b.len() != 24 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'.' || b[23] != b'Z' {
+        return None;
+    }
+    let n = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    let (hh, mm, ss, ms) = (n(11, 13)?, n(14, 16)?, n(17, 19)?, n(20, 23)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 60 {
+        return None;
+    }
+    // Days since 1970-01-01 (inverse of iso_ms).
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(((days * 86_400 + hh * 3600 + mm * 60 + ss) * 1000) + ms)
+}
+
+#[cfg(test)]
+mod tests;

@@ -64,8 +64,15 @@
     <!-- 5. Signed in -->
     <section class="panel" id="v-home" hidden>
       <h2 id="hello">مرحبًا</h2>
-      <p class="hint">تم الدخول عبر بوابة المستشفى الآمنة. العمل على السجلات بدون إنترنت يأتي في المرحلة التالية.</p>
-      <div class="actions"><button type="button" id="signout">خروج</button></div>
+      <p class="hint">تم الدخول عبر بوابة المستشفى الآمنة. ما تسجّله على هذا الكمبيوتر يُحفظ أولًا في قاعدة مشفرة عليه، ثم يُرسل للمستشفى عند توفر الاتصال.</p>
+      <dl class="queue" id="queue">
+        <div><dt>بانتظار الإرسال</dt><dd id="q-queued">0</dd></div>
+        <div><dt>أُرسل</dt><dd id="q-sent">0</dd></div>
+        <div><dt>للمراجعة</dt><dd id="q-held">0</dd></div>
+        <div><dt>يحتاج تدخّل</dt><dd id="q-failed">0</dd></div>
+      </dl>
+      <p class="hint" id="q-note"></p>
+      <div class="actions"><button type="button" id="sync">إرسال الآن</button><button type="button" class="quiet" id="signout">خروج</button></div>
     </section>
 
     <p id="msg" class="status" role="status" aria-live="polite"></p>

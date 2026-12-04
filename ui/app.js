@@ -1,4 +1,4 @@
-// MED desktop Phase 1 screens. They talk only to the app's own Rust commands, which talk to the hospital's sync gateway.
+// MED desktop screens (Phase 1 sign-in, Phase 2 local queue). They talk only to the app's own Rust commands, which talk to the hospital's sync gateway.
 // The screens never see a token: only names and answers.
 (function () {
   "use strict";
@@ -51,9 +51,21 @@
     $("where").textContent = s.linked && s.hospital ? s.hospital + " · " + (s.device || "") : "تطبيق المستشفى على الكمبيوتر";
     if (!s.linked) { show("v-pair"); return; }
     if (s.person && s.mustChangePin) { show("v-newpin"); $("pin1").focus(); return; }
-    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; show("v-home"); return; }
+    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; show("v-home"); loadQueue(); return; }
     loadNames();
   }
+
+  function showQueue(q) {
+    var c = q.counts || {};
+    $("q-queued").textContent = c.queued || 0;
+    $("q-sent").textContent = c.sent || 0;
+    $("q-held").textContent = c.held || 0;
+    $("q-failed").textContent = (c.failed || 0) + (c.rejected || 0);
+    $("q-note").textContent = q.ready ? "" : "تعذّر فتح القاعدة المحلية على هذا الكمبيوتر، فلن يُحفظ شيء بدون إنترنت. أعد تشغيل التطبيق، وإن تكرر تواصل مع الدعم.";
+  }
+  function loadQueue() { call("queue_status").then(showQueue).catch(function () {}); }
+  // Keeps the numbers fresh while the home screen is open; sending itself runs in the app every 30 seconds.
+  setInterval(function () { if (!$("v-home").hidden) loadQueue(); }, 10000);
 
   function loadNames() {
     show("v-names");
@@ -115,6 +127,14 @@
 
   $("back").addEventListener("click", function () { chosen = null; say(""); show("v-names"); });
   $("refresh").addEventListener("click", loadNames);
+  $("sync").addEventListener("click", function () {
+    var b = $("sync");
+    b.disabled = true;
+    say("جارٍ الإرسال…");
+    call("sync_now").then(function (q) { showQueue(q); say(q.counts && q.counts.queued ? "بقي بعضها بانتظار المحاولة التالية." : "✓ أُرسل كل شيء"); })
+      .catch(function (e) { say(words(e)); if (e && (e.code === "device" || e.code === "ended")) call("status").then(render); })
+      .finally(function () { b.disabled = false; });
+  });
   $("signout").addEventListener("click", function () { call("sign_out").then(function (s) { say(""); render(s); }); });
 
   call("status").then(render).catch(function () { say(WORDS.failed); });

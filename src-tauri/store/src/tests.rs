@@ -1,0 +1,137 @@
+use super::*;
+use serde_json::json;
+use std::fs;
+use std::path::PathBuf;
+
+const PATIENT: &str = "3f2c1a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+const NURSE: &str = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const NOW: i64 = 1_764_849_600_000; // 2025-12-04T12:00:00.000Z
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("med-store-test-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir.join("med.db")
+}
+
+fn vitals() -> serde_json::Value {
+    json!({ "systolic": 120, "diastolic": 80, "pulse": 72, "note": "SECRET-MARKER-ward-3" })
+}
+
+#[test]
+fn the_file_is_encrypted_and_needs_its_key() {
+    let path = scratch("cipher");
+    let key = new_key();
+    {
+        let s = Store::open(&path, &key).unwrap();
+        s.record("vitals", PATIENT, &vitals(), NURSE, NOW).unwrap();
+    }
+    // Checkpoint the WAL so everything is in the main file, then look at the raw bytes.
+    {
+        let s = Store::open(&path, &key).unwrap();
+        s.db.execute_batch("pragma wal_checkpoint(truncate);").unwrap();
+    }
+    let raw = fs::read(&path).unwrap();
+    assert!(!raw.starts_with(b"SQLite format 3"), "a plain SQLite header means no encryption");
+    assert!(!raw.windows(20).any(|w| w == b"SECRET-MARKER-ward-3"), "the recorded text is readable in the file");
+    assert_eq!(Store::open(&path, &new_key()).err(), Some(StoreError::WrongKey));
+    assert_eq!(Store::open(&path, &key).unwrap().counts().unwrap().queued, 1);
+}
+
+#[test]
+fn events_are_never_deleted_or_changed() {
+    let path = scratch("append-only");
+    let s = Store::open(&path, &new_key()).unwrap();
+    let id = s.record("vitals", PATIENT, &vitals(), NURSE, NOW).unwrap();
+    assert!(s.db.execute("delete from events where id = ?1", [&id]).is_err());
+    assert!(s.db.execute("update events set payload = '{}' where id = ?1", [&id]).is_err());
+    assert!(s.db.execute("update events set person = ?2 where id = ?1", [&id, PATIENT]).is_err());
+    assert_eq!(s.pending(10).unwrap()[0].payload, vitals());
+}
+
+#[test]
+fn refuses_what_the_gateway_would_refuse() {
+    let s = Store::open(&scratch("refuse"), &new_key()).unwrap();
+    assert_eq!(s.record("surgery", PATIENT, &vitals(), NURSE, NOW), Err(StoreError::Invalid("kind")));
+    assert_eq!(s.record("vitals", "patient-1", &vitals(), NURSE, NOW), Err(StoreError::Invalid("id")));
+    assert_eq!(s.record("vitals", PATIENT, &json!([1, 2]), NURSE, NOW), Err(StoreError::Invalid("payload")));
+    let big = json!({ "note": "x".repeat(20_001) });
+    assert_eq!(s.record("note", PATIENT, &big, NURSE, NOW), Err(StoreError::Invalid("payload too large")));
+    assert_eq!(s.counts().unwrap(), Counts::default());
+}
+
+#[test]
+fn queue_follows_the_gateway_answers() {
+    let mut s = Store::open(&scratch("queue"), &new_key()).unwrap();
+    let ids: Vec<String> = (0..5).map(|i| s.record("vitals", PATIENT, &vitals(), NURSE, NOW + i).unwrap()).collect();
+    s.set_clock_offset(-1500).unwrap();
+    let batch = s.pending(10).unwrap();
+    assert_eq!(batch.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), ids, "oldest first");
+    assert_eq!(batch[0].clock_offset_ms, Some(-1500));
+    assert_eq!(batch[0].device_time, "2025-12-04T12:00:00.000Z");
+
+    let answer: Vec<EventResult> = serde_json::from_value(json!([
+        { "id": ids[0], "ok": true, "status": "applied", "caseId": null, "confidence": "high", "message": null },
+        { "id": ids[1], "ok": true, "status": "duplicate", "caseId": null, "confidence": "high", "message": null },
+        { "id": ids[2], "ok": true, "status": "held", "caseId": "c-1", "confidence": "low", "message": "conflict" },
+        { "id": ids[3], "ok": false, "retry": true, "message": "busy" },
+        { "id": ids[4], "ok": false, "retry": false, "message": "patient not found" }
+    ])).unwrap();
+    s.apply_results(&answer).unwrap();
+    assert_eq!(s.counts().unwrap(), Counts { queued: 1, sent: 2, held: 1, rejected: 0, failed: 1 });
+    assert_eq!(s.pending(10).unwrap()[0].id, ids[3], "only the one to retry is still waiting");
+
+    // A late duplicate answer for an event already sent changes nothing.
+    s.apply_results(&answer[4..]).unwrap();
+    assert_eq!(s.counts().unwrap().failed, 1);
+}
+
+#[test]
+fn stops_retrying_after_too_many_tries() {
+    let mut s = Store::open(&scratch("retries"), &new_key()).unwrap();
+    let id = s.record("note", PATIENT, &json!({ "text": "x" }), NURSE, NOW).unwrap();
+    let busy = vec![EventResult::NotDone { id, ok: false, retry: true, message: "busy".into() }];
+    for _ in 0..MAX_ATTEMPTS - 1 {
+        s.apply_results(&busy).unwrap();
+    }
+    assert_eq!(s.counts().unwrap().queued, 1);
+    s.apply_results(&busy).unwrap();
+    assert_eq!(s.counts().unwrap(), Counts { failed: 1, ..Counts::default() });
+}
+
+#[test]
+fn survives_being_killed_mid_write() {
+    // Every record is its own committed transaction in WAL mode with synchronous=full: reopening after a drop keeps all of them.
+    let path = scratch("reopen");
+    let key = new_key();
+    for i in 0..20 {
+        let s = Store::open(&path, &key).unwrap();
+        s.record("vitals", PATIENT, &vitals(), NURSE, NOW + i).unwrap();
+        std::mem::forget(s); // no clean close
+    }
+    assert_eq!(Store::open(&path, &key).unwrap().counts().unwrap().queued, 20);
+}
+
+#[test]
+fn keys_round_trip_as_hex() {
+    let k = new_key();
+    assert_eq!(key_from_hex(&key_to_hex(&k)), Some(k));
+    assert_eq!(key_from_hex("zz"), None);
+    assert_ne!(new_key(), new_key());
+}
+
+#[test]
+fn iso_times() {
+    assert_eq!(iso_ms(0), "1970-01-01T00:00:00.000Z");
+    assert_eq!(iso_ms(951_782_400_123), "2000-02-29T00:00:00.123Z");
+    assert_eq!(iso_ms(NOW), "2025-12-04T12:00:00.000Z");
+}
+
+#[test]
+fn reads_server_times() {
+    for ms in [0, 951_782_400_123, NOW, 1_796_000_000_999] {
+        assert_eq!(parse_iso_ms(&iso_ms(ms)), Some(ms));
+    }
+    assert_eq!(parse_iso_ms("2026-13-01T00:00:00.000Z"), None);
+    assert_eq!(parse_iso_ms("yesterday"), None);
+}

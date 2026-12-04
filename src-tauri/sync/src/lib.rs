@@ -101,6 +101,13 @@ pub struct SignedIn {
     pub must_change_pin: bool,
 }
 
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SentEvents {
+    pub results: Vec<serde_json::Value>,
+    pub server_time: String,
+}
+
 pub struct Gateway {
     base: String,
     http: reqwest::Client,
@@ -178,6 +185,19 @@ impl Gateway {
         let req = self.http.post(self.url("pin")).header("authorization", format!("Desk {desk}")).json(&serde_json::json!({ "pin": pin }));
         let (s, b) = self.send(req).await?;
         if s == 204 { Ok(()) } else { Err(error_from(s, &b)) }
+    }
+
+    /// Sends waiting events (at most 25 are taken per call). Answers the gateway's per-event results as they came, and its clock.
+    /// A refused code session (401) is `Ended`: the person signs in again, and the events keep waiting.
+    pub async fn send_events<E: Serialize>(&self, device: &str, desk: &str, events: &[E]) -> Result<SentEvents, SyncError> {
+        let req = self.http.post(self.url("events")).header(DEVICE_HEADER, device)
+            .header("authorization", format!("Desk {desk}")).json(&serde_json::json!({ "events": events }));
+        let (s, b) = self.send(req).await?;
+        Self::parse(s, &b).map_err(|e| match e {
+            SyncError::Invalid => SyncError::Ended,
+            SyncError::NewPin => SyncError::NewPin,
+            other => other,
+        })
     }
 
     /// Ends the code session on the server. Best effort: the app forgets the token whatever the answer.
@@ -260,6 +280,26 @@ mod tests {
     async fn pairing_refuses_an_answer_without_a_proper_token() {
         let (base, _seen) = serve_once("200 OK", r#"{"token":"short","hospital":"H","device":"D"}"#);
         assert_eq!(Gateway::new(&base).unwrap().pair("ABCDEFGHJK").await, Err(SyncError::Failed));
+    }
+
+    #[tokio::test]
+    async fn sends_events_with_both_tokens_and_reads_the_answer() {
+        let (base, seen) = serve_once("200 OK", r#"{"results":[{"id":"e1","ok":true,"status":"applied","caseId":null,"confidence":"high","message":null}],"serverTime":"2026-12-04T19:00:00.000Z"}"#);
+        let (dev, desk) = ("a".repeat(64), "b".repeat(64));
+        let r = Gateway::new(&base).unwrap().send_events(&dev, &desk, &[serde_json::json!({ "id": "e1" })]).await.unwrap();
+        assert_eq!(r.results.len(), 1);
+        assert_eq!(r.server_time, "2026-12-04T19:00:00.000Z");
+        let req = seen.recv().unwrap().to_lowercase();
+        assert!(req.starts_with("post /api/sync/v1/events "));
+        assert!(req.contains(&format!("authorization: desk {desk}")) && req.contains(&format!("x-med-device: {dev}")));
+        assert!(req.contains(r#"{"events":[{"id":"e1"}]}"#));
+    }
+
+    #[tokio::test]
+    async fn a_refused_session_while_sending_reads_as_ended() {
+        let (base, _seen) = serve_once("401 Unauthorized", r#"{"error":"invalid"}"#);
+        let r = Gateway::new(&base).unwrap().send_events(&"a".repeat(64), &"b".repeat(64), &[1]).await;
+        assert_eq!(r, Err(SyncError::Ended));
     }
 
     #[tokio::test]
