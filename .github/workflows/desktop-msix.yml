@@ -62,7 +62,7 @@ jobs:
           if ("${{ inputs.store }}" -eq "true" -and $id.identityName -like "*Placeholder*") {
             throw "msix/identity.json still holds placeholders: copy the Product identity values from Partner Center first."
           }
-          $version = "0.1.${{ github.run_number }}.0"
+          $version = "0.2.${{ github.run_number }}.0"
           New-Item -ItemType Directory -Force msix-layout/Assets | Out-Null
           Copy-Item src-tauri/target/release/med-desktop.exe msix-layout/
           foreach ($name in "StoreLogo", "Square44x44Logo", "Square150x150Logo") {
