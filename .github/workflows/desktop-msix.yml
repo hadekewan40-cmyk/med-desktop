@@ -1,0 +1,93 @@
+name: Desktop MSIX
+
+# Builds the MED desktop app (apps/desktop) into an unsigned MSIX package for the
+# Microsoft Store. Partner Center signs MSIX on submission, so no certificate is used here.
+
+on:
+  push:
+    paths:
+      - "**"
+  workflow_dispatch:
+    inputs:
+      store:
+        description: "Fail if msix/identity.json still holds placeholders (use for a Store upload)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-msix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msix:
+    name: msix-x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rust cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: desktop-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+
+      - name: App icons (from the MED brand icon)
+        run: npx --yes @tauri-apps/cli@2 icon brand/app-512.png
+
+      - name: Rust unit tests
+        working-directory: src-tauri
+        run: cargo test --locked --workspace
+
+      - name: Build the release exe
+        run: npx --yes @tauri-apps/cli@2 build --no-bundle --ci
+
+      - name: Make the MSIX layout
+        run: |
+          $id = Get-Content msix/identity.json -Raw | ConvertFrom-Json
+          if ("${{ inputs.store }}" -eq "true" -and $id.identityName -like "*Placeholder*") {
+            throw "msix/identity.json still holds placeholders: copy the Product identity values from Partner Center first."
+          }
+          $version = "0.1.${{ github.run_number }}.0"
+          New-Item -ItemType Directory -Force msix-layout/Assets | Out-Null
+          Copy-Item src-tauri/target/release/med-desktop.exe msix-layout/
+          foreach ($name in "StoreLogo", "Square44x44Logo", "Square150x150Logo") {
+            Copy-Item "src-tauri/icons/$name.png" "msix-layout/Assets/$name.png"
+          }
+          (Get-Content msix/AppxManifest.template.xml -Raw).
+            Replace("__IDENTITY_NAME__", $id.identityName).
+            Replace("__DISPLAY_NAME__", $id.displayName).
+            Replace("__PUBLISHER__", $id.publisher).
+            Replace("__PUBLISHER_DISPLAY_NAME__", $id.publisherDisplayName).
+            Replace("__VERSION__", $version) |
+            Set-Content msix-layout/AppxManifest.xml -Encoding utf8
+          Get-ChildItem -Recurse msix-layout | Select-Object FullName, Length
+
+      - name: Pack the MSIX (unsigned; the Store signs it)
+        run: |
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $makeappx) { throw "makeappx.exe not found" }
+          & $makeappx.FullName pack /d msix-layout /p MED-x64.msix /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
+          Get-Item MED-x64.msix | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MED-desktop-msix-${{ github.run_number }}
+          path: MED-x64.msix
+          if-no-files-found: error

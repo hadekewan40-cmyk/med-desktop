@@ -1,0 +1,7 @@
+{
+  "_note": "Product identity values from Partner Center (Store ID 9NTKZH1CVNVW). Not secret: they name the app in the Store. displayName must equal the name reserved in Partner Center.",
+  "identityName": "Medhospital.medhospital",
+  "publisher": "CN=67132447-7501-49E6-9986-06366798C164",
+  "publisherDisplayName": "Med hospital",
+  "displayName": "med hospital"
+}

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MED</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <img class="mark" src="med-mark.png" alt="MED">
+    <h1>MED</h1>
+    <p class="lead" id="where">تطبيق المستشفى على الكمبيوتر</p>
+
+    <section class="row">
+      <span class="label">الاتصال</span>
+      <span id="net" class="pill">…</span>
+    </section>
+
+    <!-- 1. Linking this computer to a hospital -->
+    <section class="panel" id="v-pair" hidden>
+      <h2>ربط هذا الكمبيوتر بالمستشفى</h2>
+      <p class="hint">من حساب المستشفى على الموقع: الموظفون ← «ربط تطبيق الديسكتوب». يظهر رمز من 10 خانات يعمل مرة واحدة خلال 10 دقائق.</p>
+      <form id="f-pair" autocomplete="off">
+        <label class="label" for="code">رمز الربط</label>
+        <input id="code" class="code" dir="ltr" maxlength="14" spellcheck="false" autocapitalize="characters" placeholder="ABCDE-FGHJK" required>
+        <div class="actions"><button type="submit">ربط</button></div>
+      </form>
+    </section>
+
+    <!-- 2. Choosing a name -->
+    <section class="panel" id="v-names" hidden>
+      <h2>اختر اسمك</h2>
+      <ul id="names" class="names"></ul>
+      <div class="actions"><button type="button" id="refresh" class="quiet">تحديث القائمة</button></div>
+    </section>
+
+    <!-- 3. The person's code -->
+    <section class="panel" id="v-pin" hidden>
+      <h2 id="pin-who">رمز الدخول</h2>
+      <form id="f-pin" autocomplete="off">
+        <label class="label" for="pin">رمزك (6 أرقام)</label>
+        <input id="pin" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <div class="actions">
+          <button type="submit">دخول</button>
+          <button type="button" id="back" class="quiet">رجوع</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. A new code of their own, after an administrator set one -->
+    <section class="panel" id="v-newpin" hidden>
+      <h2>اختر رمزك الخاص</h2>
+      <p class="hint">وضع المسؤول رمزًا مؤقتًا. اختر رمزًا من 6 أرقام لا يعرفه غيرك.</p>
+      <form id="f-newpin" autocomplete="off">
+        <label class="label" for="pin1">الرمز الجديد</label>
+        <input id="pin1" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <label class="label" for="pin2">اكتبه مرة ثانية</label>
+        <input id="pin2" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <div class="actions"><button type="submit">حفظ الرمز</button></div>
+      </form>
+    </section>
+
+    <!-- 5. Signed in -->
+    <section class="panel" id="v-home" hidden>
+      <h2 id="hello">مرحبًا</h2>
+      <p class="hint">تم الدخول عبر بوابة المستشفى الآمنة. العمل على السجلات بدون إنترنت يأتي في المرحلة التالية.</p>
+      <div class="actions"><button type="button" id="signout">خروج</button></div>
+    </section>
+
+    <p id="msg" class="status" role="status" aria-live="polite"></p>
+    <p class="foot">الإصدار <span id="ver">0.1.0</span></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
