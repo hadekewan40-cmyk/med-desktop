@@ -143,7 +143,7 @@
       var s = $("vt-" + k).value.trim().replace(",", ".");
       if (!s) return;
       var n = Number(s), r = VITALS[k];
-      if (!isFinite(n) || n < r[0] || n > r[1] || (r[2] && Math.floor(n) !== n)) errors[k] = "من " + r[0] + " إلى " + r[1];
+      if (!Number.isFinite(n) || n < r[0] || n > r[1] || (r[2] && !Number.isInteger(n))) errors[k] = "من " + r[0] + " إلى " + r[1];
       else values[k] = r[2] ? n : Math.round(n * 10) / 10;
     });
     if ((values.systolic === undefined) !== (values.diastolic === undefined)) errors[values.systolic === undefined ? "systolic" : "diastolic"] = "اكتب الرقمين معًا";
