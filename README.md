@@ -1,4 +1,4 @@
-# MED desktop (Phase 2)
+# MED desktop (Phase 2, with offline vitals)
 
 The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the Store signs the MSIX, so Smart App Control lets it run).
 
@@ -11,6 +11,11 @@ The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the
   every 30 seconds, or on "Send now", 25 at a time; the server's answer per event marks it sent, held for review, rejected, or
   waiting for another try (50 tries at most). If the key is missing while the file exists, the app refuses to open it rather
   than replace it. No database credentials are kept on the computer.
+- **Offline vitals**: after signing in, the app fetches the person's downtime copy from `GET /api/sync/v1/snapshot` (the same
+  copy the linked browser gets: inpatients, today's visits, allergies, current medicines, and what the person may record in each
+  branch) and keeps it in the encrypted database, for that person only and for 72 hours, refreshed every 5 minutes. The home
+  screen lists those patients from the copy, so it works without the internet, and "علامات حيوية" records vitals as an event
+  (same ranges as the website's offline form). Signing in itself still needs the internet.
 
 How it is linked: on the website, the hospital account (two-step session) opens Staff, "Link the desktop app", picks the device role
 and duration, and gets a 10-character code that works once within 10 minutes (migration 7200). The code is typed into the app, which
@@ -21,7 +26,7 @@ session is kept in memory only, so closing the app signs them out. Plan: `/mnt/p
 
 - `ui/`: the static screens (no build step): link, names, code, own new code, signed in.
 - `src-tauri/`: the Rust shell. Commands: `status`, `pair`, `roster`, `sign_in`, `change_pin`, `sign_out`, `queue_status`,
-  `record_event`, `sync_now`.
+  `record_event`, `sync_now`, `patients`, `refresh_patients`.
 - `src-tauri/store/`: `med-store`, the encrypted local event log and send queue. `cargo test -p med-store` runs on any computer.
 - `src-tauri/sync/`: `med-sync`, the gateway client (HTTPS only; Windows and macOS use the system TLS). Tested on its own:
   `cargo test -p med-sync` runs on any computer, without WebView.

@@ -18,6 +18,8 @@ const KEYRING_DEVICE: &str = "device-token";
 const KEYRING_DB_KEY: &str = "db-key";
 const SYNC_EVERY_SECS: u64 = 30;
 const SYNC_BATCH: usize = 25;
+/// The downtime copy is fetched again this often while someone is signed in (and at once after signing in, or on request).
+const SNAPSHOT_EVERY_MS: i64 = 5 * 60_000;
 
 struct Desk {
     token: String,
@@ -34,6 +36,8 @@ struct AppState {
     store: Mutex<Result<Store, String>>,
     /// One sending round at a time.
     syncing: tokio::sync::Mutex<()>,
+    /// When the downtime copy was last fetched in this run (0: not yet).
+    snapshot_at: Mutex<i64>,
 }
 
 /// What the screens may know: names only, never a token.
@@ -158,6 +162,7 @@ async fn sign_in(app: tauri::AppHandle, state: State<'_, AppState>, user: String
     let name = lock(&state.staff).iter().find(|s| s.id == user).map(|s| s.name.clone()).ok_or(SyncError::Wrong)?;
     let r = state.gateway.sign_in(&token, &user, &pin).await.map_err(|e| on_error(&app, &state, e))?;
     *lock(&state.desk) = Some(Desk { token: r.token, user, name, must_change_pin: r.must_change_pin });
+    *lock(&state.snapshot_at) = 0;
     Ok(status_of(&app, &state))
 }
 
@@ -264,6 +269,51 @@ async fn sync_round(app: &tauri::AppHandle, state: &AppState) -> Result<(), Sync
     }
 }
 
+/// Fetches the signed-in person's downtime copy and keeps it in the encrypted database. A copy that names someone else is refused.
+async fn refresh_snapshot(app: &tauri::AppHandle, state: &AppState) -> Result<(), SyncError> {
+    let device = device_token().ok_or(SyncError::Device)?;
+    let (desk, user) = lock(&state.desk).as_ref().filter(|d| !d.must_change_pin).map(|d| (d.token.clone(), d.user.clone())).ok_or(SyncError::Ended)?;
+    let snap = state.gateway.snapshot(&device, &desk).await.map_err(|e| on_error(app, state, e))?;
+    if snap.pointer("/user/id").and_then(serde_json::Value::as_str) != Some(user.as_str()) {
+        return Err(SyncError::Failed);
+    }
+    let store = lock(&state.store);
+    store.as_ref().map_err(|_| SyncError::Failed)?.save_snapshot(&user, &snap, now_ms()).map_err(|_| SyncError::Failed)?;
+    *lock(&state.snapshot_at) = now_ms();
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Patients {
+    /// The copy as the website builds it (src/offline/types.ts, Snapshot), or null when there is none for this person.
+    snapshot: Option<serde_json::Value>,
+    saved_at: Option<String>,
+}
+
+fn patients_of(state: &AppState) -> Result<Patients, SyncError> {
+    let user = lock(&state.desk).as_ref().map(|d| d.user.clone()).ok_or(SyncError::Ended)?;
+    let store = lock(&state.store);
+    let found = store.as_ref().map_err(|_| SyncError::Failed)?.snapshot_for(&user, now_ms()).map_err(|_| SyncError::Failed)?;
+    Ok(match found {
+        Some((snap, at)) => Patients { snapshot: Some(snap), saved_at: Some(med_store::iso_ms(at)) },
+        None => Patients { snapshot: None, saved_at: None },
+    })
+}
+
+/// The patients this person may see, from the copy on this computer: it answers the same with or without the internet.
+#[tauri::command]
+fn patients(state: State<'_, AppState>) -> Result<Patients, SyncError> {
+    patients_of(&state)
+}
+
+/// Fetches the copy now. Offline it answers `offline` and the copy already kept stays as it is.
+#[tauri::command]
+async fn refresh_patients(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Patients, SyncError> {
+    refresh_snapshot(&app, &state).await?;
+    patients_of(&state)
+}
+
 #[tauri::command]
 async fn sync_now(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<QueueStatus, SyncError> {
     sync_round(&app, &state).await?;
@@ -279,21 +329,26 @@ fn main() {
             staff: Mutex::new(Vec::new()),
             store: Mutex::new(Err("not opened yet".into())),
             syncing: tokio::sync::Mutex::new(()),
+            snapshot_at: Mutex::new(0),
         })
         .setup(|app| {
             let handle = app.handle().clone();
             *lock(&handle.state::<AppState>().store) = open_store(&handle);
-            // Sends waiting events every 30 seconds while someone is signed in; offline it simply tries again later.
+            // Sends waiting events every 30 seconds while someone is signed in, and refreshes the downtime copy every 5 minutes;
+            // offline both simply try again later.
             tauri::async_runtime::spawn(async move {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(SYNC_EVERY_SECS)).await;
                     let state = handle.state::<AppState>();
                     let _ = sync_round(&handle, &state).await;
+                    if now_ms() - *lock(&state.snapshot_at) >= SNAPSHOT_EVERY_MS {
+                        let _ = refresh_snapshot(&handle, &state).await;
+                    }
                 }
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, pair, roster, sign_in, change_pin, sign_out, queue_status, record_event, sync_now])
+        .invoke_handler(tauri::generate_handler![status, pair, roster, sign_in, change_pin, sign_out, queue_status, record_event, sync_now, patients, refresh_patients])
         .run(tauri::generate_context!())
         .expect("MED could not start");
 }

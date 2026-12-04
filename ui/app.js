@@ -4,7 +4,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var tauri = window.__TAURI__;
-  var views = ["v-pair", "v-names", "v-pin", "v-newpin", "v-home"];
+  var views = ["v-pair", "v-names", "v-pin", "v-newpin", "v-home", "v-vitals"];
   var chosen = null;
 
   var WORDS = {
@@ -18,6 +18,7 @@
     ended: "انتهت الجلسة. ادخل من جديد.",
     throttled: "محاولات كثيرة من هذا الاتصال. انتظر قليلًا ثم حاول.",
     invalid: "رمز الربط غير صحيح أو انتهت مدته. اطلب رمزًا جديدًا.",
+    no_access: "دورك لا يسمح بعرض المرضى على هذا الجهاز.",
     failed: "حدث خطأ. حاول مجددًا."
   };
 
@@ -51,7 +52,7 @@
     $("where").textContent = s.linked && s.hospital ? s.hospital + " · " + (s.device || "") : "تطبيق المستشفى على الكمبيوتر";
     if (!s.linked) { show("v-pair"); return; }
     if (s.person && s.mustChangePin) { show("v-newpin"); $("pin1").focus(); return; }
-    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; show("v-home"); loadQueue(); return; }
+    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; show("v-home"); loadQueue(); loadPatients(true); return; }
     loadNames();
   }
 
@@ -66,6 +67,131 @@
   function loadQueue() { call("queue_status").then(showQueue).catch(function () {}); }
   // Keeps the numbers fresh while the home screen is open; sending itself runs in the app every 30 seconds.
   setInterval(function () { if (!$("v-home").hidden) loadQueue(); }, 10000);
+
+  // ---------------------------------------------------------------- patients (the downtime copy kept on this computer)
+  var snap = null, current = null;
+  var SEVERITY = { severe: "شديدة", moderate: "متوسطة", mild: "خفيفة" };
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function clock(iso) { try { return new Date(iso).toLocaleString("ar", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }); } catch (e) { return ""; } }
+
+  function allergyText(p) {
+    if (!p || !p.allergies) return "";
+    if (p.allergies.list && p.allergies.list.length) {
+      return "حساسية: " + p.allergies.list.map(function (a) { return a.substance + (SEVERITY[a.severity] ? " (" + SEVERITY[a.severity] + ")" : ""); }).join("، ");
+    }
+    return "";
+  }
+
+  function rows() {
+    // Inpatients, then visits already checked in today: both have a visit to record vitals on.
+    var out = [];
+    (snap.branches || []).forEach(function (b) {
+      var can = !!(b.canWrite && b.canWrite.vitals);
+      (b.inpatients || []).forEach(function (i) {
+        var where = [i.ward, i.bed].filter(Boolean).join(" · ") || "بانتظار سرير";
+        out.push({ branch: b.name, patientId: i.patientId, encounterId: i.encounterId || null, where: where, can: can });
+      });
+      (b.appointments || []).forEach(function (a) {
+        if (!a.encounterId || a.status === "cancelled" || a.status === "no_show") return;
+        out.push({ branch: b.name, patientId: a.patientId, encounterId: a.encounterId, where: "عيادة: " + (a.service || ""), can: can });
+      });
+    });
+    return out;
+  }
+
+  function showPatients(r) {
+    snap = r && r.snapshot;
+    var list = $("p-list");
+    list.textContent = "";
+    if (!snap) { $("p-note").textContent = "لا توجد قائمة مرضى محفوظة على هذا الكمبيوتر بعد. تُنزَّل عند توفر الاتصال."; return; }
+    var all = rows();
+    $("p-note").textContent = "القائمة محفوظة مشفرة على هذا الكمبيوتر، آخر تحديث " + clock(r.savedAt) + "." + (snap.truncated ? " القائمة مقطوعة عند الحد الأقصى." : "");
+    if (!all.length) { list.appendChild(el("p", "hint", "لا يوجد مرضى منوّمون أو زيارات مسجّلة اليوم.")); return; }
+    var ul = null, last = null;
+    all.forEach(function (row) {
+      if (row.branch !== last) { list.appendChild(el("div", "branch", row.branch)); ul = el("ul", "plist"); list.appendChild(ul); last = row.branch; }
+      var p = (snap.patients || {})[row.patientId] || {};
+      var li = el("li");
+      var who = el("div", "who");
+      who.appendChild(el("strong", null, p.name || "—"));
+      who.appendChild(el("span", "meta", "رقم الملف " + (p.mrn || "—") + " · " + row.where));
+      var al = allergyText(p);
+      if (al) who.appendChild(el("span", "allergy", al));
+      li.appendChild(who);
+      if (row.can && row.encounterId) {
+        var b = el("button", null, "علامات حيوية");
+        b.type = "button";
+        b.addEventListener("click", function () { openVitals(row, p); });
+        li.appendChild(b);
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  function loadPatients(fetchToo) {
+    call("patients").then(showPatients).catch(function () {});
+    if (fetchToo) call("refresh_patients").then(showPatients).catch(function () {});
+  }
+
+  var VITALS = { systolic: [40, 300, true], diastolic: [20, 200, true], pulse: [20, 300, true], resp_rate: [4, 80, true], temp_c: [30, 45, false], spo2: [50, 100, true], pain: [0, 10, true] };
+
+  // The same rules as the website's offline form (apps/hospital/src/offline/events.ts, checkVitals); the server checks again.
+  function checkVitals() {
+    var values = {}, errors = {};
+    Object.keys(VITALS).forEach(function (k) {
+      var s = $("vt-" + k).value.trim().replace(",", ".");
+      if (!s) return;
+      var n = Number(s), r = VITALS[k];
+      if (!isFinite(n) || n < r[0] || n > r[1] || (r[2] && Math.floor(n) !== n)) errors[k] = "من " + r[0] + " إلى " + r[1];
+      else values[k] = r[2] ? n : Math.round(n * 10) / 10;
+    });
+    if ((values.systolic === undefined) !== (values.diastolic === undefined)) errors[values.systolic === undefined ? "systolic" : "diastolic"] = "اكتب الرقمين معًا";
+    else if (values.systolic !== undefined && values.systolic <= values.diastolic) errors.diastolic = "أقل من الانقباضي";
+    return { values: values, errors: errors };
+  }
+
+  function openVitals(row, p) {
+    current = row;
+    $("vt-who").textContent = "العلامات الحيوية: " + (p.name || "—");
+    $("vt-where").textContent = "رقم الملف " + (p.mrn || "—") + " · " + row.where;
+    var al = allergyText(p);
+    $("vt-allergy").textContent = al;
+    $("vt-allergy").hidden = !al;
+    Object.keys(VITALS).forEach(function (k) { $("vt-" + k).value = ""; $("ve-" + k).textContent = ""; });
+    say("");
+    show("v-vitals");
+    $("vt-systolic").focus();
+  }
+
+  $("f-vitals").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (!current) return;
+    var c = checkVitals();
+    Object.keys(VITALS).forEach(function (k) { $("ve-" + k).textContent = c.errors[k] || ""; });
+    if (Object.keys(c.errors).length) return;
+    if (!Object.keys(c.values).length) { say("اكتب قراءة واحدة على الأقل."); return; }
+    var form = ev.currentTarget;
+    busy(form, true);
+    call("record_event", { kind: "vitals", subject: current.encounterId, payload: { values: c.values } })
+      .then(function () {
+        say("✓ حُفظت على هذا الكمبيوتر، وتُرسل للمستشفى عند توفر الاتصال.");
+        current = null;
+        show("v-home");
+        loadQueue();
+        call("sync_now").then(showQueue).catch(function () {});
+      })
+      .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
+      .finally(function () { busy(form, false); });
+  });
+  $("vt-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("p-refresh").addEventListener("click", function () {
+    var b = $("p-refresh");
+    b.disabled = true;
+    call("refresh_patients").then(function (r) { showPatients(r); say(""); })
+      .catch(function (e) { say(words(e)); if (e && (e.code === "device" || e.code === "ended")) call("status").then(render); })
+      .finally(function () { b.disabled = false; });
+  });
 
   function loadNames() {
     show("v-names");

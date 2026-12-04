@@ -30,6 +30,8 @@ pub enum SyncError {
     Throttled,
     Format,
     Invalid,
+    /// The person's role may not read patients, so there is no downtime copy for them.
+    NoAccess,
     Failed,
 }
 
@@ -53,6 +55,7 @@ pub fn error_from(status: u16, body: &str) -> SyncError {
         (_, Some("ended")) => SyncError::Ended,
         (_, Some("throttled")) | (429, _) => SyncError::Throttled,
         (_, Some("format")) => SyncError::Format,
+        (_, Some("no_access")) => SyncError::NoAccess,
         (401, _) => SyncError::Invalid,
         _ => SyncError::Failed,
     }
@@ -200,6 +203,20 @@ impl Gateway {
         })
     }
 
+    /// The downtime copy for the signed-in person: the patients, beds and appointments their role may see, as the website builds it.
+    /// Answers the copy itself (an object with version 1); anything else is `Failed`, never a guess.
+    pub async fn snapshot(&self, device: &str, desk: &str) -> Result<serde_json::Value, SyncError> {
+        let req = self.http.get(self.url("snapshot")).header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}"));
+        let (s, b) = self.send(req).await?;
+        let mut body: serde_json::Value = Self::parse(s, &b).map_err(|e| if e == SyncError::Invalid { SyncError::Ended } else { e })?;
+        let snap = body.get_mut("snapshot").map(serde_json::Value::take).unwrap_or_default();
+        let ok = snap.get("v").and_then(serde_json::Value::as_i64) == Some(1)
+            && snap.pointer("/user/id").and_then(serde_json::Value::as_str).is_some()
+            && snap.get("branches").is_some_and(serde_json::Value::is_array)
+            && snap.get("patients").is_some_and(serde_json::Value::is_object);
+        if ok { Ok(snap) } else { Err(SyncError::Failed) }
+    }
+
     /// Ends the code session on the server. Best effort: the app forgets the token whatever the answer.
     pub async fn sign_out(&self, desk: &str) -> Result<(), SyncError> {
         let (s, _) = self.send(self.http.delete(self.url("session")).header("authorization", format!("Desk {desk}"))).await?;
@@ -300,6 +317,25 @@ mod tests {
         let (base, _seen) = serve_once("401 Unauthorized", r#"{"error":"invalid"}"#);
         let r = Gateway::new(&base).unwrap().send_events(&"a".repeat(64), &"b".repeat(64), &[1]).await;
         assert_eq!(r, Err(SyncError::Ended));
+    }
+
+    #[tokio::test]
+    async fn reads_the_downtime_copy_with_both_tokens() {
+        let (base, seen) = serve_once("200 OK", r#"{"snapshot":{"v":1,"user":{"id":"u1","name":"A"},"branches":[],"patients":{}}}"#);
+        let (dev, desk) = ("a".repeat(64), "b".repeat(64));
+        let snap = Gateway::new(&base).unwrap().snapshot(&dev, &desk).await.unwrap();
+        assert_eq!(snap["user"]["id"], "u1");
+        let req = seen.recv().unwrap().to_lowercase();
+        assert!(req.starts_with("get /api/sync/v1/snapshot "));
+        assert!(req.contains(&format!("authorization: desk {desk}")) && req.contains(&format!("x-med-device: {dev}")));
+    }
+
+    #[tokio::test]
+    async fn refuses_a_copy_of_another_shape_and_reads_no_access() {
+        let (base, _s) = serve_once("200 OK", r#"{"snapshot":{"v":2,"user":{"id":"u1"},"branches":[],"patients":{}}}"#);
+        assert_eq!(Gateway::new(&base).unwrap().snapshot(&"a".repeat(64), &"b".repeat(64)).await, Err(SyncError::Failed));
+        let (base, _s) = serve_once("403 Forbidden", r#"{"error":"no_access"}"#);
+        assert_eq!(Gateway::new(&base).unwrap().snapshot(&"a".repeat(64), &"b".repeat(64)).await, Err(SyncError::NoAccess));
     }
 
     #[tokio::test]

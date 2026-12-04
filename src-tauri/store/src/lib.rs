@@ -6,6 +6,8 @@
 //!   only its sending state moves on. Nothing recorded offline can be lost or quietly rewritten.
 //! - Events wait in the queue (`queued`) until the hospital's gateway answers for them. Each has its own id, so sending twice is
 //!   harmless: the gateway answers "duplicate" (offline.submit_event is idempotent on the event id).
+//! - The downtime copy (the patients, beds and appointments the signed-in person may see) is kept in the same encrypted file, for
+//!   that person only and for `SNAPSHOT_TTL_MS`. It is a copy, not a record: it is replaced on every refresh and dropped when stale.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,9 @@ pub const KINDS: [&str; 4] = ["vitals", "check_in", "dose", "note"];
 const MAX_PAYLOAD: usize = 20_000;
 /// After this many tries that the server asked to retry, an event stops being sent automatically and waits for a person.
 pub const MAX_ATTEMPTS: i64 = 50;
+/// How long a downtime copy may be shown. The hospital holds vitals and notes recorded more than 72 hours ago for review, so an older
+/// list is no use for recording either.
+pub const SNAPSHOT_TTL_MS: i64 = 72 * 3_600_000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -115,6 +120,14 @@ create trigger if not exists events_fixed before update of id, kind, subject, pa
 begin select raise(abort, 'an event cannot be changed'); end;
 
 create table if not exists meta (key text primary key, value text not null);
+
+-- The last downtime copy: one row, for one person.
+create table if not exists snapshot (
+  one      integer primary key check (one = 1),
+  person   text not null,
+  body     text not null,
+  saved_at integer not null
+);
 "#;
 
 impl Store {
@@ -230,6 +243,42 @@ impl Store {
     pub fn clock_offset(&self) -> Result<Option<i64>> {
         let v: Option<String> = self.db.query_row("select value from meta where key = 'clock_offset_ms'", [], |r| r.get(0)).optional()?;
         Ok(v.and_then(|s| s.parse().ok()))
+    }
+}
+
+impl Store {
+    /// Keeps `body` as the downtime copy of `person`, replacing whatever copy was there (of anyone).
+    pub fn save_snapshot(&self, person: &str, body: &serde_json::Value, now_ms: i64) -> Result<()> {
+        if uuid::Uuid::parse_str(person).is_err() || !body.is_object() {
+            return Err(StoreError::Invalid("snapshot"));
+        }
+        self.db.execute(
+            "insert into snapshot (one, person, body, saved_at) values (1, ?1, ?2, ?3)
+             on conflict (one) do update set person = excluded.person, body = excluded.body, saved_at = excluded.saved_at",
+            params![person, body.to_string(), now_ms],
+        )?;
+        Ok(())
+    }
+
+    /// The copy of `person` and when it was saved. Another person's copy is never handed out, and a stale copy is dropped.
+    pub fn snapshot_for(&self, person: &str, now_ms: i64) -> Result<Option<(serde_json::Value, i64)>> {
+        let row: Option<(String, String, i64)> = self.db
+            .query_row("select person, body, saved_at from snapshot where one = 1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        let Some((who, body, saved)) = row else { return Ok(None) };
+        if now_ms - saved > SNAPSHOT_TTL_MS || saved - now_ms > SNAPSHOT_TTL_MS {
+            self.forget_snapshot()?;
+            return Ok(None);
+        }
+        if who != person {
+            return Ok(None);
+        }
+        Ok(serde_json::from_str(&body).ok().map(|v| (v, saved)))
+    }
+
+    pub fn forget_snapshot(&self) -> Result<()> {
+        self.db.execute("delete from snapshot", [])?;
+        Ok(())
     }
 }
 

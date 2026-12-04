@@ -78,3 +78,14 @@ button:disabled { opacity: 0.5; cursor: default; }
 .queue div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .queue dt { color: var(--muted); font-size: 13px; }
 .queue dd { margin: 4px 0 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+
+.sub { margin: 22px 0 6px; font-size: 16px; }
+.plist { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.plist li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.plist .who { display: grid; gap: 2px; }
+.plist .meta { color: var(--muted); font-size: 13px; }
+.branch { color: var(--muted); font-size: 13px; margin: 12px 0 6px; }
+.allergy { color: var(--warn); font-size: 14px; margin: 0 0 10px; }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.vgrid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.vgrid small { color: var(--warn); min-height: 1em; }

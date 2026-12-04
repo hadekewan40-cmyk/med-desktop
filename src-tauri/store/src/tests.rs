@@ -135,3 +135,28 @@ fn reads_server_times() {
     assert_eq!(parse_iso_ms("2026-13-01T00:00:00.000Z"), None);
     assert_eq!(parse_iso_ms("yesterday"), None);
 }
+
+#[test]
+fn the_downtime_copy_is_for_its_person_only_and_goes_stale() {
+    let path = scratch("snapshot");
+    let key = new_key();
+    let s = Store::open(&path, &key).unwrap();
+    const OTHER: &str = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+    let snap = json!({ "v": 1, "user": { "id": NURSE }, "patients": { "p": { "name": "SECRET-MARKER-name" } } });
+    assert_eq!(s.snapshot_for(NURSE, NOW).unwrap(), None);
+    s.save_snapshot(NURSE, &snap, NOW).unwrap();
+    assert_eq!(s.snapshot_for(NURSE, NOW + 1000).unwrap(), Some((snap.clone(), NOW)));
+    assert_eq!(s.snapshot_for(OTHER, NOW + 1000).unwrap(), None, "another person sees nothing");
+    // A newer copy replaces the old one, whoever it belongs to.
+    s.save_snapshot(OTHER, &json!({ "v": 1 }), NOW + 2000).unwrap();
+    assert_eq!(s.snapshot_for(NURSE, NOW + 3000).unwrap(), None);
+    // Stale copies are dropped.
+    assert!(s.snapshot_for(OTHER, NOW + 2000 + SNAPSHOT_TTL_MS + 1).unwrap().is_none());
+    assert!(s.snapshot_for(OTHER, NOW + 3000).unwrap().is_none(), "the stale copy is gone for good");
+    assert!(s.save_snapshot("not-a-uuid", &snap, NOW).is_err());
+    // The copy sits in the encrypted file like everything else.
+    s.save_snapshot(NURSE, &snap, NOW).unwrap();
+    s.db.execute_batch("pragma wal_checkpoint(truncate);").unwrap();
+    let raw = fs::read(&path).unwrap();
+    assert!(!raw.windows(18).any(|w| w == b"SECRET-MARKER-name"));
+}

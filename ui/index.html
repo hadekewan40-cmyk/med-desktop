@@ -73,6 +73,30 @@
       </dl>
       <p class="hint" id="q-note"></p>
       <div class="actions"><button type="button" id="sync">إرسال الآن</button><button type="button" class="quiet" id="signout">خروج</button></div>
+
+      <h3 class="sub">المرضى</h3>
+      <p class="hint" id="p-note"></p>
+      <div id="p-list"></div>
+      <div class="actions"><button type="button" class="quiet" id="p-refresh">تحديث القائمة</button></div>
+    </section>
+
+    <!-- 6. Vitals for one patient: saved on this computer first -->
+    <section class="panel" id="v-vitals" hidden>
+      <h2 id="vt-who">العلامات الحيوية</h2>
+      <p class="hint" id="vt-where"></p>
+      <p class="allergy" id="vt-allergy" hidden></p>
+      <form id="f-vitals" autocomplete="off" novalidate>
+        <div class="vgrid">
+          <label>الضغط الانقباضي<input id="vt-systolic" inputmode="numeric" dir="ltr"><small id="ve-systolic"></small></label>
+          <label>الضغط الانبساطي<input id="vt-diastolic" inputmode="numeric" dir="ltr"><small id="ve-diastolic"></small></label>
+          <label>النبض<input id="vt-pulse" inputmode="numeric" dir="ltr"><small id="ve-pulse"></small></label>
+          <label>معدل التنفس<input id="vt-resp_rate" inputmode="numeric" dir="ltr"><small id="ve-resp_rate"></small></label>
+          <label>الحرارة °م<input id="vt-temp_c" inputmode="decimal" dir="ltr"><small id="ve-temp_c"></small></label>
+          <label>تشبع الأكسجين %<input id="vt-spo2" inputmode="numeric" dir="ltr"><small id="ve-spo2"></small></label>
+          <label>الألم (0 إلى 10)<input id="vt-pain" inputmode="numeric" dir="ltr"><small id="ve-pain"></small></label>
+        </div>
+        <div class="actions"><button type="submit">حفظ</button><button type="button" class="quiet" id="vt-back">رجوع</button></div>
+      </form>
     </section>
 
     <p id="msg" class="status" role="status" aria-live="polite"></p>
