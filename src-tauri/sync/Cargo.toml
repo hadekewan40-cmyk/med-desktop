@@ -8,6 +8,8 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# the backup download writes to disk without blocking the async runtime
+tokio = { version = "1", features = ["fs", "io-util"] }
 
 # Windows and macOS check certificates with the system's own TLS and trust store (kept current by system updates).
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

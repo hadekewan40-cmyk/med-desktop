@@ -46,7 +46,7 @@ fn events_are_never_deleted_or_changed() {
     assert!(s.db.execute("delete from events where id = ?1", [&id]).is_err());
     assert!(s.db.execute("update events set payload = '{}' where id = ?1", [&id]).is_err());
     assert!(s.db.execute("update events set person = ?2 where id = ?1", [&id, PATIENT]).is_err());
-    assert_eq!(s.pending(10).unwrap()[0].payload, vitals());
+    assert_eq!(s.pending(NURSE, 10).unwrap()[0].payload, vitals());
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn queue_follows_the_gateway_answers() {
     let mut s = Store::open(&scratch("queue"), &new_key()).unwrap();
     let ids: Vec<String> = (0..5).map(|i| s.record("vitals", PATIENT, &vitals(), NURSE, NOW + i).unwrap()).collect();
     s.set_clock_offset(-1500).unwrap();
-    let batch = s.pending(10).unwrap();
+    let batch = s.pending(NURSE, 10).unwrap();
     assert_eq!(batch.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), ids, "oldest first");
     assert_eq!(batch[0].clock_offset_ms, Some(-1500));
     assert_eq!(batch[0].device_time, "2025-12-04T12:00:00.000Z");
@@ -79,7 +79,7 @@ fn queue_follows_the_gateway_answers() {
     ])).unwrap();
     s.apply_results(&answer).unwrap();
     assert_eq!(s.counts().unwrap(), Counts { queued: 1, sent: 2, held: 1, rejected: 0, failed: 1 });
-    assert_eq!(s.pending(10).unwrap()[0].id, ids[3], "only the one to retry is still waiting");
+    assert_eq!(s.pending(NURSE, 10).unwrap()[0].id, ids[3], "only the one to retry is still waiting");
 
     // A late duplicate answer for an event already sent changes nothing.
     s.apply_results(&answer[4..]).unwrap();
@@ -159,4 +159,50 @@ fn the_downtime_copy_is_for_its_person_only_and_goes_stale() {
     s.db.execute_batch("pragma wal_checkpoint(truncate);").unwrap();
     let raw = fs::read(&path).unwrap();
     assert!(!raw.windows(18).any(|w| w == b"SECRET-MARKER-name"));
+}
+
+#[test]
+fn offline_sign_in_checks_the_code_counts_failures_and_expires() {
+    let path = scratch("offline-pin");
+    let key = new_key();
+    let s = Store::open(&path, &key).unwrap();
+    assert_eq!(s.check_pin(NURSE, "482915", NOW).unwrap(), OfflineCheck::Unknown);
+    s.remember_pin(NURSE, "Sara", "482915", NOW).unwrap();
+    assert_eq!(s.offline_people(NOW).unwrap(), vec![(NURSE.to_string(), "Sara".to_string())]);
+    assert_eq!(s.check_pin(NURSE, "482915", NOW).unwrap(), OfflineCheck::Ok { name: "Sara".into() });
+    for left in (1..OFFLINE_MAX_FAILURES).rev() {
+        assert_eq!(s.check_pin(NURSE, "000000", NOW).unwrap(), OfflineCheck::Wrong { left });
+    }
+    let until = NOW + OFFLINE_LOCK_MS;
+    assert_eq!(s.check_pin(NURSE, "000000", NOW).unwrap(), OfflineCheck::Locked { until_ms: until });
+    // Locked: even the right code waits, and the lock survives closing the app.
+    drop(s);
+    let s = Store::open(&path, &key).unwrap();
+    assert_eq!(s.check_pin(NURSE, "482915", NOW + 1000).unwrap(), OfflineCheck::Locked { until_ms: until });
+    assert_eq!(s.check_pin(NURSE, "482915", until + 1).unwrap(), OfflineCheck::Ok { name: "Sara".into() });
+    // After the lock, a fresh count of 5.
+    assert_eq!(s.check_pin(NURSE, "000000", until + 2).unwrap(), OfflineCheck::Wrong { left: OFFLINE_MAX_FAILURES - 1 });
+    // Too long since the last sign-in with the internet: gone.
+    assert!(s.offline_people(NOW + OFFLINE_SIGN_IN_TTL_MS + 1).unwrap().is_empty());
+    assert_eq!(s.check_pin(NURSE, "482915", NOW + OFFLINE_SIGN_IN_TTL_MS + 1).unwrap(), OfflineCheck::Unknown);
+    // Only the hash is kept, inside the encrypted file.
+    s.remember_pin(NURSE, "Sara", "482915", NOW).unwrap();
+    let stored: String = s.db.query_row("select pin_hash from offline_people", [], |r| r.get(0)).unwrap();
+    assert!(stored.starts_with("$argon2id$") && !stored.contains("482915"));
+    assert!(s.remember_pin(NURSE, "Sara", "12345", NOW).is_err() && s.remember_pin("x", "Sara", "482915", NOW).is_err());
+    s.forget_people().unwrap();
+    assert_eq!(s.check_pin(NURSE, "482915", NOW).unwrap(), OfflineCheck::Unknown);
+}
+
+#[test]
+fn each_person_sends_only_their_own_events() {
+    let path = scratch("per-person");
+    let s = Store::open(&path, &new_key()).unwrap();
+    const OTHER: &str = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+    let mine = s.record("vitals", PATIENT, &vitals(), NURSE, NOW).unwrap();
+    s.record("vitals", PATIENT, &vitals(), OTHER, NOW + 1).unwrap();
+    let batch = s.pending(NURSE, 10).unwrap();
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].id, mine);
+    assert_eq!(s.pending(OTHER, 10).unwrap().len(), 1);
 }

@@ -12,3 +12,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 getrandom = "0.3"
+# Offline sign-in: the code is kept only as an Argon2id hash (RFC 9106), inside the encrypted file.
+argon2 = { version = "0.5", features = ["std"] }

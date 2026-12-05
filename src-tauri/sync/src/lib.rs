@@ -10,6 +10,7 @@ use std::time::Duration;
 /// The hospital system the app talks to.
 pub const DEFAULT_BASE: &str = "https://medflow.dpdns.org";
 const DEVICE_HEADER: &str = "x-med-device";
+const ACCOUNT_HEADER: &str = "x-med-account";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
@@ -32,6 +33,16 @@ pub enum SyncError {
     Invalid,
     /// The person's role may not read patients, so there is no downtime copy for them.
     NoAccess,
+    /// No internet, and this person has not signed in on this computer with the internet lately: offline sign-in needs that first.
+    FirstOnline,
+    /// The full account (administration sections) is not signed in, ended, or timed out: sign in with it again.
+    Account,
+    /// The email belongs to another person than the one signed in with their code on this computer.
+    OtherPerson,
+    /// Wrong two-step code.
+    Code,
+    /// A file could not be written on this computer (no space, no permission).
+    Disk,
     Failed,
 }
 
@@ -55,10 +66,22 @@ pub fn error_from(status: u16, body: &str) -> SyncError {
         (_, Some("ended")) => SyncError::Ended,
         (_, Some("throttled")) | (429, _) => SyncError::Throttled,
         (_, Some("format")) => SyncError::Format,
-        (_, Some("no_access")) => SyncError::NoAccess,
+        (_, Some("no_access" | "no_module")) => SyncError::NoAccess,
+        (_, Some("account" | "mfa")) => SyncError::Account,
+        (_, Some("other_person")) => SyncError::OtherPerson,
+        (_, Some("code")) => SyncError::Code,
         (401, _) => SyncError::Invalid,
         _ => SyncError::Failed,
     }
+}
+
+/// An online section's name: lowercase letters only.
+pub fn valid_section(s: &str) -> bool {
+    (2..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+fn valid_key(k: &str) -> bool {
+    (1..=40).contains(&k.len()) && k.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()) && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// A pairing code as people type it: spaces and dashes ignored, small letters accepted. The same rule as the gateway.
@@ -109,6 +132,55 @@ pub struct SignedIn {
 pub struct SentEvents {
     pub results: Vec<serde_json::Value>,
     pub server_time: String,
+}
+
+/// The full account's tokens. Kept by the app's process in memory only, never written anywhere and never given to the screens.
+#[derive(Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountTokens {
+    pub access_token: String,
+    pub refresh_token: String,
+    /// Milliseconds since 1970.
+    pub expires_at: i64,
+}
+
+impl std::fmt::Debug for AccountTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("AccountTokens(…)") }
+}
+
+/// Where an account sign-in stands after a step.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AccountStep {
+    /// Signed in with two-step verification done.
+    Ready { tokens: AccountTokens, name: String },
+    /// Password accepted; the two-step code is owed (the tokens are only good for that step).
+    Challenge { tokens: AccountTokens },
+    /// Two-step verification is not set up yet: done once on the website.
+    Enroll,
+}
+
+#[derive(Deserialize)]
+struct AccountAnswer {
+    step: String,
+    tokens: Option<AccountTokens>,
+    name: Option<String>,
+}
+
+fn is_jwt(t: &str) -> bool {
+    t.len() <= 8000 && t.split('.').count() == 3 && t.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+}
+
+/// What a file write answered: the file saved (its size), or the section's JSON (a refusal).
+#[derive(Debug, PartialEq)]
+pub enum Download {
+    Saved { bytes: u64 },
+    Answer(serde_json::Value),
+}
+
+/// A write's body: a flat object of form fields (text, numbers, booleans). Up to 300 fields: a delivery of a purchase order sends
+/// five per line.
+fn is_flat_form(body: &serde_json::Value) -> bool {
+    body.as_object().is_some_and(|o| o.len() <= 300 && o.iter().all(|(k, v)| valid_key(k) && (v.is_string() || v.is_number() || v.is_boolean() || v.is_null())))
 }
 
 pub struct Gateway {
@@ -217,6 +289,103 @@ impl Gateway {
         if ok { Ok(snap) } else { Err(SyncError::Failed) }
     }
 
+    fn with_account(req: reqwest::RequestBuilder, account: Option<&str>) -> reqwest::RequestBuilder {
+        match account { Some(a) => req.header(ACCOUNT_HEADER, a), None => req }
+    }
+
+    /// One step of the full account sign-in (`signin`, `verify`, `refresh`), from this device and the code session of the same person.
+    pub async fn account(&self, device: &str, desk: &str, body: &serde_json::Value, account: Option<&str>) -> Result<AccountStep, SyncError> {
+        let req = self.http.post(self.url("account")).header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}")).json(body);
+        let (s, b) = self.send(Self::with_account(req, account)).await?;
+        let a: AccountAnswer = Self::parse(s, &b).map_err(|e| if e == SyncError::Invalid { SyncError::Ended } else { e })?;
+        let tokens = a.tokens.filter(|t| is_jwt(&t.access_token) && !t.refresh_token.is_empty() && t.refresh_token.len() <= 512);
+        match (a.step.as_str(), tokens) {
+            ("enroll", _) => Ok(AccountStep::Enroll),
+            ("challenge", Some(tokens)) => Ok(AccountStep::Challenge { tokens }),
+            ("ok", Some(tokens)) => Ok(AccountStep::Ready { tokens, name: a.name.unwrap_or_default() }),
+            _ => Err(SyncError::Failed),
+        }
+    }
+
+    /// Ends the full account at the identity provider. Best effort.
+    pub async fn account_sign_out(&self, device: &str, desk: &str, account: &str) -> Result<(), SyncError> {
+        let req = self.http.post(self.url("account")).header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}"))
+            .header(ACCOUNT_HEADER, account).json(&serde_json::json!({ "op": "signout" }));
+        let (s, _) = self.send(req).await?;
+        if s == 204 { Ok(()) } else { Err(SyncError::Failed) }
+    }
+
+    /// An online section (billing, claims, administration…): read live as the signed-in person. `section` is a plain word and the
+    /// query short text, so a screen can never point the request anywhere else. Answers the section's JSON as it is.
+    pub async fn online_read(&self, device: &str, desk: &str, section: &str, query: &[(String, String)], account: Option<&str>) -> Result<serde_json::Value, SyncError> {
+        if !valid_section(section) || query.len() > 12 || query.iter().any(|(k, v)| !valid_key(k) || v.len() > 200) {
+            return Err(SyncError::Format);
+        }
+        let req = self.http.get(self.url(&format!("online/{section}"))).query(query).header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}"));
+        let (s, b) = self.send(Self::with_account(req, account)).await?;
+        Self::parse(s, &b).map_err(|e| if e == SyncError::Invalid { SyncError::Ended } else { e })
+    }
+
+    /// A write in an online section: a flat object of form fields, checked by the server exactly as the web screen's form. The
+    /// answer is the screen's own result ({"status": "ok" | "error", "message", "fields"}).
+    pub async fn online_write(&self, device: &str, desk: &str, section: &str, body: &serde_json::Value, account: Option<&str>) -> Result<serde_json::Value, SyncError> {
+        let flat = is_flat_form(body);
+        if !valid_section(section) || !flat {
+            return Err(SyncError::Format);
+        }
+        // Up to a minute, as the server allows: an import checks and writes thousands of rows in one call.
+        let req = self.http.post(self.url(&format!("online/{section}"))).timeout(Duration::from_secs(60))
+            .header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}")).json(body);
+        let (s, b) = self.send(Self::with_account(req, account)).await?;
+        Self::parse(s, &b).map_err(|e| if e == SyncError::Invalid { SyncError::Ended } else { e })
+    }
+
+    /// A write that answers a FILE (the hospital's encrypted backup): the body is written to `path` as it arrives, never held in
+    /// memory, through a ".part" file that only becomes `path` once complete and starting with `magic`. A JSON answer (the
+    /// section's refusal) comes back as it is. Up to five minutes: a large hospital takes time to read and encrypt.
+    pub async fn online_download(&self, device: &str, desk: &str, section: &str, body: &serde_json::Value, account: Option<&str>, path: &std::path::Path, magic: &[u8]) -> Result<Download, SyncError> {
+        use tokio::io::AsyncWriteExt;
+        let flat = is_flat_form(body);
+        if !valid_section(section) || !flat {
+            return Err(SyncError::Format);
+        }
+        let req = self.http.post(self.url(&format!("online/{section}"))).timeout(Duration::from_secs(300))
+            .header(DEVICE_HEADER, device).header("authorization", format!("Desk {desk}")).json(body);
+        let mut res = Self::with_account(req, account).send().await.map_err(|e| if e.is_connect() || e.is_timeout() { SyncError::Offline } else { SyncError::Failed })?;
+        let status = res.status().as_u16();
+        let file_answer = res.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/octet-stream"));
+        if status != 200 || !file_answer {
+            let text = res.text().await.map_err(|_| SyncError::Offline)?;
+            return Self::parse(status, &text).map(Download::Answer).map_err(|e| if e == SyncError::Invalid { SyncError::Ended } else { e });
+        }
+        let part = path.with_extension("part");
+        let mut out = tokio::fs::File::create(&part).await.map_err(|_| SyncError::Disk)?;
+        let mut bytes: u64 = 0;
+        let mut head: Vec<u8> = Vec::new();
+        let written: Result<(), SyncError> = async {
+            while let Some(chunk) = res.chunk().await.map_err(|_| SyncError::Offline)? {
+                if head.len() < magic.len() {
+                    head.extend(chunk.iter().take(magic.len() - head.len()));
+                    if head.len() == magic.len() && head != magic { return Err(SyncError::Failed); }
+                }
+                out.write_all(&chunk).await.map_err(|_| SyncError::Disk)?;
+                bytes += chunk.len() as u64;
+            }
+            if head != magic { return Err(SyncError::Failed); }
+            out.sync_all().await.map_err(|_| SyncError::Disk)
+        }.await;
+        drop(out);
+        let done = match written {
+            Ok(()) => tokio::fs::rename(&part, path).await.map_err(|_| SyncError::Disk),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = done {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(e);
+        }
+        Ok(Download::Saved { bytes })
+    }
+
     /// Ends the code session on the server. Best effort: the app forgets the token whatever the answer.
     pub async fn sign_out(&self, desk: &str) -> Result<(), SyncError> {
         let (s, _) = self.send(self.http.delete(self.url("session")).header("authorization", format!("Desk {desk}"))).await?;
@@ -248,6 +417,48 @@ mod tests {
         (format!("http://{addr}"), rx)
     }
 
+    /// A one-request server answering a file with `content_type`.
+    fn serve_file(content_type: &'static str, body: &'static [u8]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 8192];
+            let _ = s.read(&mut buf).unwrap();
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+            s.write_all(head.as_bytes()).unwrap();
+            s.write_all(body).unwrap();
+        });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn downloads_write_the_file_only_when_complete_and_genuine() {
+        let dir = std::env::temp_dir().join(format!("med-dl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = serde_json::json!({ "password": "a long password" });
+        // A real backup: saved under its name, no ".part" left.
+        let path = dir.join("med-backup.medbak");
+        let base = serve_file("application/octet-stream", b"MEDBAK\x01encrypted");
+        let r = Gateway::new(&base).unwrap().online_download("d", "k", "backup", &body, Some("h.p.s"), &path, b"MEDBAK").await.unwrap();
+        assert_eq!(r, Download::Saved { bytes: 16 });
+        assert_eq!(std::fs::read(&path).unwrap(), b"MEDBAK\x01encrypted");
+        assert!(!path.with_extension("part").exists());
+        // Anything that is not a backup file is refused and leaves nothing behind.
+        let bad = dir.join("other.medbak");
+        let base = serve_file("application/octet-stream", b"<html>not a backup</html>");
+        let e = Gateway::new(&base).unwrap().online_download("d", "k", "backup", &body, None, &bad, b"MEDBAK").await.unwrap_err();
+        assert_eq!(e, SyncError::Failed);
+        assert!(!bad.exists() && !bad.with_extension("part").exists());
+        // A refusal in JSON comes back as the section's answer, with no file.
+        let none = dir.join("none.medbak");
+        let base = serve_file("application/json", br#"{"status":"error","code":"wait"}"#);
+        let r = Gateway::new(&base).unwrap().online_download("d", "k", "backup", &body, None, &none, b"MEDBAK").await.unwrap();
+        assert_eq!(r, Download::Answer(serde_json::json!({ "status": "error", "code": "wait" })));
+        assert!(!none.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn maps_refusals() {
         assert_eq!(error_from(401, r#"{"error":"wrong"}"#), SyncError::Wrong);
@@ -267,6 +478,46 @@ mod tests {
         assert_eq!(normalize_code("ABCDEFGHI0"), None);
         assert_eq!(normalize_code("ABC"), None);
         assert!(valid_pin("482915") && !valid_pin("48291") && !valid_pin("48291a"));
+    }
+
+    #[test]
+    fn online_sections_are_plain_words() {
+        assert!(valid_section("billing") && !valid_section("../events") && !valid_section("b") && !valid_section("Billing"));
+        assert!(valid_key("amount") && valid_key("visit_limit") && !valid_key("1a") && !valid_key("a-b") && !valid_key(""));
+    }
+
+    #[tokio::test]
+    async fn reads_an_online_section_with_both_tokens() {
+        let (base, seen) = serve_once("200 OK", r#"{"branch":{"id":"b1","name":"Main"}}"#);
+        let (dev, desk) = ("a".repeat(64), "b".repeat(64));
+        let q = vec![("v".to_string(), "invoices".to_string())];
+        let r = Gateway::new(&base).unwrap().online_read(&dev, &desk, "billing", &q, None).await.unwrap();
+        assert_eq!(r["branch"]["name"], "Main");
+        let req = seen.recv().unwrap();
+        assert!(req.starts_with("GET /api/sync/v1/online/billing?v=invoices "));
+        assert!(req.contains(&format!("authorization: Desk {desk}")) && req.contains(&dev));
+        let bad = Gateway::new("http://127.0.0.1:9").unwrap();
+        assert_eq!(bad.online_write(&dev, &desk, "billing", &serde_json::json!({ "a": { "b": 1 } }), None).await, Err(SyncError::Format));
+        assert_eq!(bad.online_read(&dev, &desk, "../x", &[], None).await, Err(SyncError::Format));
+    }
+
+    #[tokio::test]
+    async fn account_steps_carry_the_account_header_and_check_the_tokens() {
+        let (dev, desk) = ("a".repeat(64), "b".repeat(64));
+        let (base, seen) = serve_once("200 OK", r#"{"step":"challenge","tokens":{"accessToken":"h.p.s","refreshToken":"r1234567","expiresAt":1}}"#);
+        let r = Gateway::new(&base).unwrap().account(&dev, &desk, &serde_json::json!({ "op": "signin", "email": "a@b.co", "password": "x" }), None).await.unwrap();
+        assert!(matches!(r, AccountStep::Challenge { ref tokens } if tokens.access_token == "h.p.s"));
+        assert!(!seen.recv().unwrap().contains("x-med-account"));
+        let (base, seen) = serve_once("200 OK", r#"{"step":"ok","tokens":{"accessToken":"h.p.s2","refreshToken":"r1234567","expiresAt":1},"name":"Rana"}"#);
+        let r = Gateway::new(&base).unwrap().account(&dev, &desk, &serde_json::json!({ "op": "verify", "code": "123456" }), Some("h.p.s")).await.unwrap();
+        assert!(matches!(r, AccountStep::Ready { ref name, .. } if name == "Rana"));
+        assert!(seen.recv().unwrap().contains("x-med-account: h.p.s"));
+        let (base, _seen) = serve_once("200 OK", r#"{"step":"ok","tokens":{"accessToken":"not a jwt","refreshToken":"r1234567","expiresAt":1}}"#);
+        assert_eq!(Gateway::new(&base).unwrap().account(&dev, &desk, &serde_json::json!({ "op": "refresh", "refresh": "r1234567" }), None).await, Err(SyncError::Failed));
+        let (base, _seen) = serve_once("403 Forbidden", r#"{"error":"other_person"}"#);
+        assert_eq!(Gateway::new(&base).unwrap().account(&dev, &desk, &serde_json::json!({ "op": "signin" }), None).await, Err(SyncError::OtherPerson));
+        let (base, _seen) = serve_once("401 Unauthorized", r#"{"error":"account"}"#);
+        assert_eq!(Gateway::new(&base).unwrap().online_read(&dev, &desk, "staff", &[], Some("h.p.s")).await, Err(SyncError::Account));
     }
 
     #[test]

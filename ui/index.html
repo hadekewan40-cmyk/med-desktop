@@ -6,102 +6,754 @@
   <title>MED</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <main class="card">
-    <img class="mark" src="med-mark.png" alt="MED">
-    <h1>MED</h1>
-    <p class="lead" id="where">تطبيق المستشفى على الكمبيوتر</p>
+<!-- The same design as the website's hospital system (apps/hospital/src/system-ui/system.css + med1-theme.css + landing/med1-palette.css). -->
+<body class="sx">
+  <div class="sx-room" aria-hidden="true"></div>
 
-    <section class="row">
-      <span class="label">الاتصال</span>
-      <span id="net" class="pill">…</span>
-    </section>
+  <!-- Top bar: the website's floating glass bar -->
+  <header class="sx-top">
+    <span class="brand" role="img" aria-label="MED المستشفى">
+      <span class="brand-cluster" dir="ltr">
+        <svg class="brand-mark" viewBox="5 5 54 54" aria-hidden="true"><rect x="8" y="9" width="12" height="12" rx="3"/><rect x="25" y="9" width="31" height="12" rx="3"/><rect x="8" y="26" width="12" height="12" rx="3"/><rect class="lit" x="25" y="26" width="19" height="12" rx="3"/><rect x="8" y="43" width="12" height="12" rx="3"/><rect x="25" y="43" width="31" height="12" rx="3"/></svg>
+        <svg class="brand-word" viewBox="0 0 77 24" aria-hidden="true"><path d="M0 24V0h4.6L13 14.5 21.4 0H26v24h-4V7.2L14.6 19.8h-3.2L4 7.2V24Z"/><path d="M32 0h17v4H36v16h13v4H32Z"/><rect class="lit" x="39.5" y="10" width="8" height="4"/><path fill-rule="evenodd" d="M55 0h9a12 12 0 0 1 0 24h-9ZM59 4v16h5a8 8 0 0 0 0-16Z"/></svg>
+      </span>
+      <span class="brand-sub">المستشفى</span>
+    </span>
+    <span class="sx-org"><span class="sx-org-name" id="where">تطبيق المستشفى على الكمبيوتر</span><span class="sx-badge" id="device-badge" hidden></span></span>
+    <span class="grow"></span>
+    <span id="net" class="sx-badge">…</span>
+    <span class="sx-me" id="me" hidden><span class="sx-avatar" id="me-av"></span><span class="sx-me-name" id="me-name"></span></span>
+    <button type="button" class="sx-iconbtn" id="signout" title="خروج" aria-label="خروج" hidden></button>
+  </header>
 
+  <main class="sx-main">
     <!-- 1. Linking this computer to a hospital -->
-    <section class="panel" id="v-pair" hidden>
-      <h2>ربط هذا الكمبيوتر بالمستشفى</h2>
-      <p class="hint">من حساب المستشفى على الموقع: الموظفون ← «ربط تطبيق الديسكتوب». يظهر رمز من 10 خانات يعمل مرة واحدة خلال 10 دقائق.</p>
+    <section class="gate sx-panel" id="v-pair" hidden>
+      <span class="gate-icon" data-icon="link"></span>
+      <p class="sx-eyebrow">أول مرة على هذا الكمبيوتر</p>
+      <h1 class="sx-h1">ربط الكمبيوتر بالمستشفى</h1>
+      <p class="sx-lead">من حساب المستشفى على الموقع: الموظفون ← «ربط تطبيق الديسكتوب». يظهر رمز من 10 خانات يعمل مرة واحدة خلال 10 دقائق.</p>
       <form id="f-pair" autocomplete="off">
-        <label class="label" for="code">رمز الربط</label>
-        <input id="code" class="code" dir="ltr" maxlength="14" spellcheck="false" autocapitalize="characters" placeholder="ABCDE-FGHJK" required>
-        <div class="actions"><button type="submit">ربط</button></div>
+        <label class="sx-label" for="code">رمز الربط</label>
+        <input id="code" class="sx-input code" dir="ltr" maxlength="14" spellcheck="false" autocapitalize="characters" placeholder="ABCDE-FGHJK" required>
+        <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">ربط</button></div>
       </form>
     </section>
 
     <!-- 2. Choosing a name -->
-    <section class="panel" id="v-names" hidden>
-      <h2>اختر اسمك</h2>
+    <section class="gate sx-panel wide" id="v-names" hidden>
+      <span class="gate-icon" data-icon="user"></span>
+      <p class="sx-eyebrow">الدخول بالاسم والرمز</p>
+      <h1 class="sx-h1">اختر اسمك</h1>
       <ul id="names" class="names"></ul>
-      <div class="actions"><button type="button" id="refresh" class="quiet">تحديث القائمة</button></div>
+      <div class="sx-row"><button type="button" id="refresh" class="sx-btn sx-btn-quiet" data-size="sm">تحديث القائمة</button></div>
     </section>
 
     <!-- 3. The person's code -->
-    <section class="panel" id="v-pin" hidden>
-      <h2 id="pin-who">رمز الدخول</h2>
+    <section class="gate sx-panel" id="v-pin" hidden>
+      <span class="gate-icon" data-icon="lock"></span>
+      <p class="sx-eyebrow">رمز الدخول</p>
+      <h1 class="sx-h1" id="pin-who">رمز الدخول</h1>
       <form id="f-pin" autocomplete="off">
-        <label class="label" for="pin">رمزك (6 أرقام)</label>
-        <input id="pin" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
-        <div class="actions">
-          <button type="submit">دخول</button>
-          <button type="button" id="back" class="quiet">رجوع</button>
+        <label class="sx-label" for="pin">رمزك (6 أرقام)</label>
+        <input id="pin" class="sx-input code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <div class="sx-row">
+          <button type="submit" class="sx-btn sx-btn-primary">دخول</button>
+          <button type="button" id="back" class="sx-btn sx-btn-ghost">رجوع</button>
         </div>
       </form>
     </section>
 
     <!-- 4. A new code of their own, after an administrator set one -->
-    <section class="panel" id="v-newpin" hidden>
-      <h2>اختر رمزك الخاص</h2>
-      <p class="hint">وضع المسؤول رمزًا مؤقتًا. اختر رمزًا من 6 أرقام لا يعرفه غيرك.</p>
+    <section class="gate sx-panel" id="v-newpin" hidden>
+      <span class="gate-icon" data-icon="lock"></span>
+      <p class="sx-eyebrow">رمز مؤقت</p>
+      <h1 class="sx-h1">اختر رمزك الخاص</h1>
+      <p class="sx-lead">وضع المسؤول رمزًا مؤقتًا. اختر رمزًا من 6 أرقام لا يعرفه غيرك.</p>
       <form id="f-newpin" autocomplete="off">
-        <label class="label" for="pin1">الرمز الجديد</label>
-        <input id="pin1" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
-        <label class="label" for="pin2">اكتبه مرة ثانية</label>
-        <input id="pin2" class="code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
-        <div class="actions"><button type="submit">حفظ الرمز</button></div>
+        <label class="sx-label" for="pin1">الرمز الجديد</label>
+        <input id="pin1" class="sx-input code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <label class="sx-label" for="pin2">اكتبه مرة ثانية</label>
+        <input id="pin2" class="sx-input code" type="password" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" required>
+        <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ الرمز</button></div>
       </form>
     </section>
 
-    <!-- 5. Signed in -->
-    <section class="panel" id="v-home" hidden>
-      <h2 id="hello">مرحبًا</h2>
-      <p class="hint">تم الدخول عبر بوابة المستشفى الآمنة. ما تسجّله على هذا الكمبيوتر يُحفظ أولًا في قاعدة مشفرة عليه، ثم يُرسل للمستشفى عند توفر الاتصال.</p>
-      <dl class="queue" id="queue">
-        <div><dt>بانتظار الإرسال</dt><dd id="q-queued">0</dd></div>
-        <div><dt>أُرسل</dt><dd id="q-sent">0</dd></div>
-        <div><dt>للمراجعة</dt><dd id="q-held">0</dd></div>
-        <div><dt>يحتاج تدخّل</dt><dd id="q-failed">0</dd></div>
-      </dl>
-      <p class="hint" id="q-note"></p>
-      <div class="actions"><button type="button" id="sync">إرسال الآن</button><button type="button" class="quiet" id="signout">خروج</button></div>
+    <!-- 5. Signed in: the patients -->
+    <section id="v-home" hidden>
+      <div class="sx-page-h">
+        <div>
+          <p class="sx-eyebrow">المرضى</p>
+          <h1 class="sx-h1" id="hello">مرحبًا</h1>
+          <p class="sx-lead">ما تسجّله على هذا الكمبيوتر يُحفظ أولًا في قاعدة مشفرة عليه، ثم يُرسل للمستشفى عند توفر الاتصال.</p>
+        </div>
+        <span class="sx-badge" data-tone="warn" id="offline-note" hidden>دخلت بدون اتصال · يُرسل ما تسجّله باسمك عند عودة الاتصال</span>
+      </div>
 
-      <h3 class="sub">المرضى</h3>
-      <p class="hint" id="p-note"></p>
-      <div id="p-list"></div>
-      <div class="actions"><button type="button" class="quiet" id="p-refresh">تحديث القائمة</button></div>
+      <div class="sx-grid sx-stats" id="queue">
+        <div class="sx-panel sx-stat"><span class="sx-stat-t">بانتظار الإرسال</span><span class="sx-stat-v" id="q-queued">0</span></div>
+        <div class="sx-panel sx-stat"><span class="sx-stat-t">أُرسل</span><span class="sx-stat-v" id="q-sent">0</span></div>
+        <div class="sx-panel sx-stat"><span class="sx-stat-t">للمراجعة</span><span class="sx-stat-v" id="q-held">0</span></div>
+        <div class="sx-panel sx-stat"><span class="sx-stat-t">يحتاج تدخّل</span><span class="sx-stat-v" id="q-failed">0</span></div>
+      </div>
+      <p class="sx-note" id="q-note"></p>
+
+      <div class="sx-panel list-panel">
+        <div class="sx-panel-h">
+          <div><h2 class="sx-h2">مرضى اليوم: الطوارئ والمنوّمون والعيادات</h2><p class="sx-stat-s" id="p-note"></p></div>
+          <div class="sx-row tight">
+            <button type="button" class="sx-btn sx-btn-ghost" data-size="sm" id="p-new" hidden>مريض جديد</button>
+            <button type="button" class="sx-btn sx-btn-ghost" data-size="sm" id="p-refresh">تحديث القائمة</button>
+            <button type="button" class="sx-btn sx-btn-primary" data-size="sm" id="sync">إرسال الآن</button>
+          </div>
+        </div>
+        <div id="p-list"></div>
+      </div>
     </section>
 
     <!-- 6. Vitals for one patient: saved on this computer first -->
-    <section class="panel" id="v-vitals" hidden>
-      <h2 id="vt-who">العلامات الحيوية</h2>
-      <p class="hint" id="vt-where"></p>
-      <p class="allergy" id="vt-allergy" hidden></p>
-      <form id="f-vitals" autocomplete="off" novalidate>
-        <div class="vgrid">
-          <label>الضغط الانقباضي<input id="vt-systolic" inputmode="numeric" dir="ltr"><small id="ve-systolic"></small></label>
-          <label>الضغط الانبساطي<input id="vt-diastolic" inputmode="numeric" dir="ltr"><small id="ve-diastolic"></small></label>
-          <label>النبض<input id="vt-pulse" inputmode="numeric" dir="ltr"><small id="ve-pulse"></small></label>
-          <label>معدل التنفس<input id="vt-resp_rate" inputmode="numeric" dir="ltr"><small id="ve-resp_rate"></small></label>
-          <label>الحرارة °م<input id="vt-temp_c" inputmode="decimal" dir="ltr"><small id="ve-temp_c"></small></label>
-          <label>تشبع الأكسجين %<input id="vt-spo2" inputmode="numeric" dir="ltr"><small id="ve-spo2"></small></label>
-          <label>الألم (0 إلى 10)<input id="vt-pain" inputmode="numeric" dir="ltr"><small id="ve-pain"></small></label>
-        </div>
-        <div class="actions"><button type="submit">حفظ</button><button type="button" class="quiet" id="vt-back">رجوع</button></div>
-      </form>
+    <section id="v-vitals" hidden>
+      <button type="button" class="sx-back" id="vt-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="vt-who">العلامات الحيوية</h1><p class="sx-stat-s" id="vt-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="vt-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="vitals"></span>العلامات الحيوية</h2></div>
+        <form id="f-vitals" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="vt-tx" hidden>
+            <label class="sx-label-f">التوقيت<select class="sx-input" id="vt-phase"><option value="15min">بعد 15 دقيقة</option><option value="during">أثناء النقل</option><option value="post">بعد انتهاء النقل</option></select></label>
+            <p class="sx-stat-s wide" id="vt-tx-unit"></p>
+          </div>
+          <div class="vgrid">
+            <label class="sx-label-f">الضغط الانقباضي<input class="sx-input" id="vt-systolic" inputmode="numeric" dir="ltr"><small id="ve-systolic"></small></label>
+            <label class="sx-label-f">الضغط الانبساطي<input class="sx-input" id="vt-diastolic" inputmode="numeric" dir="ltr"><small id="ve-diastolic"></small></label>
+            <label class="sx-label-f">النبض<input class="sx-input" id="vt-pulse" inputmode="numeric" dir="ltr"><small id="ve-pulse"></small></label>
+            <label class="sx-label-f">معدل التنفس<input class="sx-input" id="vt-resp_rate" inputmode="numeric" dir="ltr"><small id="ve-resp_rate"></small></label>
+            <label class="sx-label-f">الحرارة °م<input class="sx-input" id="vt-temp_c" inputmode="decimal" dir="ltr"><small id="ve-temp_c"></small></label>
+            <label class="sx-label-f">تشبع الأكسجين %<input class="sx-input" id="vt-spo2" inputmode="numeric" dir="ltr"><small id="ve-spo2"></small></label>
+            <label class="sx-label-f">الألم (0 إلى 10)<input class="sx-input" id="vt-pain" inputmode="numeric" dir="ltr"><small id="ve-pain"></small></label>
+          </div>
+          <div class="vgrid" id="vt-ews" hidden>
+            <label class="sx-label-f">مستوى الوعي (ACVPU)<select class="sx-input" id="vt-acvpu"><option value="">—</option><option value="A">A · واعٍ</option><option value="C">C · تشوّش جديد</option><option value="V">V · يستجيب للصوت</option><option value="P">P · يستجيب للألم</option><option value="U">U · لا يستجيب</option></select></label>
+            <label class="sx-check o2"><input type="checkbox" id="vt-o2"> على أكسجين إضافي</label>
+            <div class="warn-box wide" id="vt-news" hidden><strong id="vt-news-s"></strong><br><span id="vt-news-h"></span></div>
+            <p class="sx-stat-s wide" id="vt-news-note"></p>
+          </div>
+          <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
     </section>
 
-    <p id="msg" class="status" role="status" aria-live="polite"></p>
+    <!-- 7. A dose for one patient -->
+    <section id="v-dose" hidden>
+      <button type="button" class="sx-back" id="ds-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="ds-who">جرعة دواء</h1><p class="sx-stat-s" id="ds-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="ds-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="dose"></span>جرعة دواء</h2><span class="sx-stat-s">تحقّق من الحساسية ومن هوية المريض قبل الإعطاء.</span></div>
+        <form id="f-dose" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f wide">الدواء<select class="sx-input" id="ds-med"></select></label>
+            <label class="sx-label-f">النتيجة<select class="sx-input" id="ds-outcome">
+              <option value="given">أُعطيت</option>
+              <option value="held">أُجّلت</option>
+              <option value="refused">رفضها المريض</option>
+              <option value="unavailable">غير متوفر</option>
+            </select></label>
+            <label class="sx-label-f">الجرعة المعطاة (اختياري)<input class="sx-input" id="ds-dose" maxlength="100"></label>
+            <label class="sx-label-f wide">السبب (مطلوب إذا لم تُعطَ)<input class="sx-input" id="ds-note" maxlength="400"><small id="ds-err"></small></label>
+          </div>
+          <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 8. A note draft: the author reviews and signs it online -->
+    <section id="v-note" hidden>
+      <button type="button" class="sx-back" id="nt-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="nt-who">ملاحظة</h1><p class="sx-stat-s" id="nt-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="nt-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="note"></span>ملاحظة</h2><span class="sx-stat-s">تُحفظ مسودة باسمك، وتراجعها وتوقّعها على الموقع بعد عودة الاتصال.</span></div>
+        <form id="f-note" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">النوع<select class="sx-input" id="nt-kind"><option value="nursing">ملاحظة تمريضية</option><option value="progress">ملاحظة متابعة</option></select></label>
+            <label class="sx-label-f wide">النص<textarea class="sx-input" id="nt-body" rows="7" maxlength="8000"></textarea><small id="nt-err"></small></label>
+          </div>
+          <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-fluid" hidden>
+      <button type="button" class="sx-back" id="fl-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="fl-who">سوائل</h1><p class="sx-stat-s" id="fl-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="fl-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="fluid"></span>سوائل داخلة وخارجة</h2><span class="sx-stat-s">تُسجَّل في جدول السوائل بوقت حدوثها.</span></div>
+        <form id="f-fluid" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">الاتجاه<select class="sx-input" id="fl-dir"><option value="in">داخل</option><option value="out">خارج</option></select></label>
+            <label class="sx-label-f">النوع<select class="sx-input" id="fl-kind"></select></label>
+            <label class="sx-label-f">الكمية (مل)<input class="sx-input" id="fl-ml" type="number" inputmode="numeric" min="1" max="5000" step="1"><small id="fl-err"></small></label>
+            <label class="sx-label-f wide">ملاحظة (اختياري)<input class="sx-input" id="fl-note" maxlength="250"></label>
+          </div>
+          <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-tasks" hidden>
+      <button type="button" class="sx-back" id="tk-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="tk-who">المهام</h1><p class="sx-stat-s" id="tk-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="tk-allergy" hidden></span>
+      </div>
+      <div class="sx-panel list-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="tasks"></span>المهام التمريضية</h2><span class="sx-stat-s">المتأخرة والمستحقة خلال 12 ساعة، كما كانت عند آخر تحديث.</span></div>
+        <ul class="sx-list" id="tk-list"></ul>
+      </div>
+    </section>
+
+    <section id="v-assess" hidden>
+      <button type="button" class="sx-back" id="as-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="as-who">تقييم</h1><p class="sx-stat-s" id="as-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="as-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="assess"></span>تقييم تمريضي</h2><span class="sx-stat-s">اختر إجابة كل بند. تُحسب الدرجة ومستوى الخطر تلقائيًا.</span></div>
+        <form id="f-assess" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f wide">نوع التقييم<select class="sx-input" id="as-kind"><option value="fall_risk">خطر السقوط (مورس)</option><option value="pressure">خطر قرح الضغط (برادن)</option><option value="gcs">مستوى الوعي (غلاسكو)</option></select></label>
+          </div>
+          <div class="vgrid" id="as-items"></div>
+          <div class="vgrid">
+            <label class="sx-label-f wide">ملاحظة (اختياري)<input class="sx-input" id="as-note" maxlength="300"><small id="as-err"></small></label>
+          </div>
+          <div class="sx-row"><span class="sx-badge" id="as-score"></span><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-triage" hidden>
+      <button type="button" class="sx-back" id="tr-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="tr-who">فرز</h1><p class="sx-stat-s" id="tr-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="tr-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="triage"></span>فرز الطوارئ</h2><span class="sx-stat-s">يُسجَّل بوقت الفرز. لا يغيّر مستوى أحدث سُجّل في المستشفى.</span></div>
+        <form id="f-triage" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="levels" id="tr-levels" role="radiogroup" aria-label="مستوى الفرز"></div>
+          <div class="vgrid">
+            <label class="sx-label-f wide">ملاحظة<input class="sx-input" id="tr-note" maxlength="300"><small id="tr-err"></small></label>
+          </div>
+          <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-collect" hidden>
+      <button type="button" class="sx-back" id="cl-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="cl-who">عينات</h1><p class="sx-stat-s" id="cl-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="cl-allergy" hidden></span>
+      </div>
+      <div class="sx-panel list-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="lab"></span>عينات بانتظار الجمع</h2><span class="sx-stat-s">تحقّق من هوية المريض قبل الجمع. رقم العينة يعطيه المستشفى عند الإرسال.</span></div>
+        <ul class="sx-list" id="cl-list"></ul>
+      </div>
+    </section>
+
+    <section id="v-lab" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">المختبر</p><h1 class="sx-h1">عينات بانتظار النتائج</h1>
+        <p class="sx-lead">النتائج تُحفظ مُدخلة فقط. التحقق منها يكون على الموقع بعد عودة الاتصال، من شخص ثانٍ.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="lb-list"></ul></div>
+    </section>
+
+    <section id="v-results" hidden>
+      <button type="button" class="sx-back" id="rs-back"><span data-icon="back"></span>المختبر</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="rs-who">نتائج</h1><p class="sx-stat-s" id="rs-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="rs-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="lab"></span><span id="rs-test">نتائج</span></h2><span class="sx-stat-s" id="rs-acc"></span></div>
+        <form id="f-results" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="rs-items"></div>
+          <div class="sx-row"><small id="rs-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-pharmacy" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">الصيدلية</p><h1 class="sx-h1">وصفات بانتظار الصرف</h1>
+        <p class="sx-lead">الصرف يُحفظ على هذا الكمبيوتر ويُرسل عند عودة الاتصال. الأدوية المراقبة تُصرف على الموقع فقط بحضور شاهد.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="ph-list"></ul></div>
+    </section>
+
+    <section id="v-dispense" hidden>
+      <button type="button" class="sx-back" id="dp-back"><span data-icon="back"></span>الصيدلية</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="dp-who">صرف</h1><p class="sx-stat-s" id="dp-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="dp-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="pharmacy"></span><span id="dp-med">الدواء</span></h2><span class="sx-stat-s" id="dp-sig"></span></div>
+        <form id="f-dispense" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="sx-grid sx-stats dp-stats" id="dp-stats"></div>
+          <p class="warn-box" id="dp-warn" hidden>بدون اتصال لا يمكن فحص التداخلات والحساسية الجديدة. يُفحص كل شيء عند الإرسال، وأي تحذير يصل لشخص يراجع المريض.</p>
+          <label class="sx-label-f">ملاحظة (اختياري)<input id="dp-note" class="sx-input" maxlength="200"></label>
+          <label class="sx-label-f">سبب الصرف رغم التحذير، إن وُجد (اختياري)<input id="dp-reason" class="sx-input" maxlength="300"></label>
+          <div class="sx-row"><small id="dp-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="dp-go">تأكيد الصرف</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Orders written offline: held for the doctor if a warning is found on sending -->
+    <section id="v-order" hidden>
+      <button type="button" class="sx-back" id="or-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="or-who">طلب</h1><p class="sx-stat-s" id="or-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="or-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="order"></span>طلب جديد</h2><span class="sx-stat-s">يصل للمستشفى عند عودة الاتصال. لا يراه غيرك قبل ذلك.</span></div>
+        <form id="f-order" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">نوع الطلب<select class="sx-input" id="or-kind"></select></label>
+            <label class="sx-label-f">الأولوية<select class="sx-input" id="or-priority"><option value="routine">عادي</option><option value="urgent">عاجل</option><option value="stat">فوري</option></select></label>
+          </div>
+          <div class="vgrid" id="or-rx">
+            <label class="sx-label-f">ابحث في الأدوية<input class="sx-input" id="or-med-q" maxlength="60"></label>
+            <label class="sx-label-f">الدواء<select class="sx-input" id="or-med"></select></label>
+            <label class="sx-label-f">الجرعة<input class="sx-input" id="or-dose" maxlength="100"></label>
+            <label class="sx-label-f">التكرار<input class="sx-input" id="or-freq" maxlength="100" list="or-freqs"></label>
+            <label class="sx-label-f">الطريق<select class="sx-input" id="or-route"></select></label>
+            <label class="sx-label-f">الكمية<input class="sx-input" id="or-qty" inputmode="numeric" maxlength="5"></label>
+            <label class="sx-label-f">المدة بالأيام (اختياري)<input class="sx-input" id="or-days" inputmode="numeric" maxlength="3"></label>
+            <label class="sx-label-f">تعليمات (اختياري)<input class="sx-input" id="or-instr" maxlength="500"></label>
+            <p class="warn-box wide" id="or-rx-warn">بدون اتصال لا تُفحص الحساسية والتداخلات والتكرار. تُفحص عند الإرسال: إن وُجد تحذير ولم تكتب سببًا، لا تُسجَّل الوصفة وتصلك لمراجعتها.</p>
+            <label class="sx-label-f wide">سبب الوصف رغم تحذير محتمل (اختياري)<input class="sx-input" id="or-override" maxlength="500"></label>
+          </div>
+          <div class="vgrid" id="or-lab" hidden>
+            <label class="sx-label-f">ابحث في التحاليل<input class="sx-input" id="or-test-q" maxlength="60"></label>
+            <label class="sx-label-f">التحليل<select class="sx-input" id="or-test"></select></label>
+          </div>
+          <div class="vgrid" id="or-free" hidden>
+            <label class="sx-label-f wide">الوصف<input class="sx-input" id="or-desc" maxlength="300"></label>
+            <label class="sx-label-f">الرمز (اختياري)<input class="sx-input" id="or-code" maxlength="20" dir="ltr"></label>
+          </div>
+          <div class="vgrid" id="or-note-row">
+            <label class="sx-label-f wide">ملاحظة (اختياري)<input class="sx-input" id="or-note" maxlength="1000"></label>
+          </div>
+          <div class="sx-row"><small id="or-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ الطلب</button></div>
+          <datalist id="or-freqs"><option value="مرة يوميًا"><option value="كل 12 ساعة"><option value="كل 8 ساعات"><option value="كل 6 ساعات"><option value="عند الحاجة"><option value="مرة واحدة"></datalist>
+        </form>
+      </div>
+      <div class="sx-panel form-panel" id="or-active-panel" hidden>
+        <div class="sx-panel-h"><h2 class="sx-h2">الطلبات الحالية</h2><span class="sx-stat-s">إيقاف الطلب يحتاج سببًا. إن كان قد نُفّذ عند وصوله، يصل تنبيه للجناح.</span></div>
+        <ul class="sx-list" id="or-active"></ul>
+        <form id="f-stop" class="sx-panel-b stop-form" autocomplete="off" novalidate hidden>
+          <p class="sx-stat-s" id="st-what"></p>
+          <label class="sx-label-f">سبب الإيقاف<input class="sx-input" id="st-reason" maxlength="480"></label>
+          <div class="sx-row"><small id="st-err" class="err"></small><button type="button" class="sx-btn sx-btn-ghost" id="st-cancel">تراجع</button><button type="submit" class="sx-btn sx-btn-primary">إيقاف الطلب</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Imaging: images taken, not done, draft report (signing stays on the website) -->
+    <section id="v-imaging" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">الأشعة</p><h1 class="sx-h1">طلبات الأشعة</h1>
+        <p class="sx-lead">سجّل التصوير وقت إجرائه، أو اكتب مسودة التقرير. توقيع التقرير يكون على الموقع بعد عودة الاتصال.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="im-list"></ul></div>
+    </section>
+
+    <section id="v-study" hidden>
+      <button type="button" class="sx-back" id="sd-back"><span data-icon="back"></span>الأشعة</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="sd-who">دراسة</h1><p class="sx-stat-s" id="sd-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="sd-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="imaging"></span><span id="sd-title">دراسة</span></h2><span class="sx-stat-s" id="sd-sub"></span></div>
+        <form id="f-study" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="sd-done">
+            <label class="sx-label-f">الجهاز<select class="sx-input" id="sd-mod">
+              <option value="xr">أشعة سينية</option><option value="us">إيكو / أمواج فوق صوتية</option><option value="ct">طبقي محوري</option><option value="mr">رنين مغناطيسي</option>
+              <option value="echo">إيكو قلب</option><option value="fluoro">تنظير شعاعي</option><option value="mammo">تصوير ثدي</option><option value="other">أخرى</option></select></label>
+            <label class="sx-label-f">التقنية (اختياري)<input class="sx-input" id="sd-tech" maxlength="1000"></label>
+            <label class="sx-check wide"><input type="checkbox" id="sd-contrast"> أُعطيت مادة ظليلة</label>
+            <label class="sx-label-f wide" id="sd-cnote-l" hidden>المادة والكمية<input class="sx-input" id="sd-cnote" maxlength="300"></label>
+          </div>
+          <div class="vgrid" id="sd-nd" hidden>
+            <label class="sx-label-f wide">سبب عدم الإجراء<input class="sx-input" id="sd-reason" maxlength="300"></label>
+          </div>
+          <div class="vgrid" id="sd-rep" hidden>
+            <label class="sx-label-f wide">الموجودات<textarea class="sx-input" id="sd-find" rows="7" maxlength="8000"></textarea></label>
+            <label class="sx-label-f wide">الخلاصة<textarea class="sx-input" id="sd-imp" rows="3" maxlength="2000"></textarea></label>
+          </div>
+          <div class="sx-row"><small id="sd-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="sd-go">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Blood transfusion at the bedside: observations, end, reaction (the two-person start stays online or on paper) -->
+    <section id="v-blood" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">نقل الدم</p><h1 class="sx-h1">وحدات الدم عند المرضى</h1>
+        <p class="sx-lead">سجّل العلامات والانتهاء والتفاعلات بوقتها. بدء النقل يحتاج فحص شخصين، كلٌّ بدخوله: على الموقع، أو بالنموذج الورقي أثناء الانقطاع.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="bl-list"></ul></div>
+    </section>
+
+    <section id="v-tx" hidden>
+      <button type="button" class="sx-back" id="tx-back"><span data-icon="back"></span>نقل الدم</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="tx-who">نقل دم</h1><p class="sx-stat-s" id="tx-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="tx-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="blood"></span><span id="tx-title">نقل دم</span></h2><span class="sx-stat-s" id="tx-unit"></span></div>
+        <form id="f-tx" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="tx-end">
+            <label class="sx-label-f">الكمية المعطاة (مل)<input class="sx-input" id="tx-vol" inputmode="numeric" maxlength="4" dir="ltr"></label>
+            <label class="sx-label-f">ملاحظة (اختياري)<input class="sx-input" id="tx-note" maxlength="300"></label>
+          </div>
+          <div class="vgrid" id="tx-rx" hidden>
+            <label class="sx-label-f">نوع التفاعل<select class="sx-input" id="tx-kind">
+              <option value="febrile">حمّى</option><option value="allergic">تحسسي</option><option value="anaphylaxis">تأق (صدمة تحسسية)</option><option value="haemolytic">انحلالي حاد</option>
+              <option value="taco">فرط حمل دوراني</option><option value="trali">أذية رئوية حادة</option><option value="hypotensive">هبوط ضغط</option><option value="other">أخرى</option></select></label>
+            <label class="sx-label-f">الشدة<select class="sx-input" id="tx-sev"><option value="mild">خفيف</option><option value="moderate">متوسط</option><option value="severe">شديد</option><option value="life_threatening">مهدد للحياة</option></select></label>
+            <label class="sx-label-f wide">العلامات والأعراض<input class="sx-input" id="tx-signs" maxlength="500"></label>
+            <label class="sx-label-f wide">ما فُعل (اختياري)<input class="sx-input" id="tx-act" maxlength="500"></label>
+            <label class="sx-check wide"><input type="checkbox" id="tx-stop" checked> أوقفتُ النقل</label>
+            <p class="warn-box wide" data-tone="crit" id="tx-serious" hidden>تفاعل خطير: يُوقف النقل حتمًا. أبلغ الطبيب وبنك الدم الآن ولا تنتظر الاتصال.</p>
+          </div>
+          <div class="sx-row"><small id="tx-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="tx-go">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Theatre and anaesthesia: every step at its own time, through the same gates as the website -->
+    <section id="v-ward" hidden>
+      <button type="button" class="sx-back" id="wd-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="wd-who">مريض</h1><p class="sx-stat-s" id="wd-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="wd-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="bed"></span><span id="wd-title">خطوة</span></h2><span class="sx-stat-s" id="wd-sub"></span></div>
+        <form id="f-ward" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f" id="wd-bay-l">المكان (سرير أو حجرة)<input class="sx-input" id="wd-bay" maxlength="20"></label>
+            <label class="sx-label-f" id="wd-outcome-l">القرار<select class="sx-input" id="wd-outcome"><option value="discharged">خروج إلى المنزل</option><option value="admitted">قبول في المستشفى</option><option value="transferred">تحويل إلى مستشفى آخر</option><option value="left">غادر دون إذن</option></select></label>
+            <label class="sx-label-f" id="wd-bed-l">السرير<select class="sx-input" id="wd-bed"></select></label>
+            <label class="sx-label-f wide" id="wd-text-l"><span id="wd-text-t">ملاحظة</span><textarea class="sx-input" id="wd-text" rows="4" maxlength="2000"></textarea></label>
+          </div>
+          <div class="sx-row"><small id="wd-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="wd-go">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-newp" hidden>
+      <button type="button" class="sx-back" id="np-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="newp"></span>تسجيل مريض جديد</h2><span class="sx-stat-s">رقم الملف يُعطى عند الوصول للمستشفى. إن وُجد ملف بالاسم وتاريخ الميلاد نفسيهما يُطلب الدمج.</span></div>
+        <form id="f-newp" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f" id="np-branch-l">الفرع<select class="sx-input" id="np-branch"></select></label>
+            <label class="sx-check o2"><input type="checkbox" id="np-unid"> مجهول الهوية</label>
+            <label class="sx-label-f">الاسم الأول<input class="sx-input" id="np-given" maxlength="100"></label>
+            <label class="sx-label-f">اسم العائلة<input class="sx-input" id="np-family" maxlength="100"></label>
+            <label class="sx-label-f">الجنس<select class="sx-input" id="np-sex"><option value="">—</option><option value="male">ذكر</option><option value="female">أنثى</option><option value="unknown">غير معروف</option></select></label>
+            <div class="sx-label-f">تاريخ الميلاد<div class="dob"><input class="sx-input" id="np-d" aria-label="تاريخ الميلاد: يوم" inputmode="numeric" dir="ltr" placeholder="يوم" maxlength="2"><input class="sx-input" id="np-m" aria-label="تاريخ الميلاد: شهر" inputmode="numeric" dir="ltr" placeholder="شهر" maxlength="2"><input class="sx-input" id="np-y" aria-label="تاريخ الميلاد: سنة" inputmode="numeric" dir="ltr" placeholder="سنة" maxlength="4"></div></div>
+            <label class="sx-label-f">الجوال (اختياري)<input class="sx-input" id="np-mobile" inputmode="tel" dir="ltr" maxlength="20"></label>
+          </div>
+          <div class="vgrid" id="np-ed-row">
+            <label class="sx-check wide"><input type="checkbox" id="np-ed"> وصل إلى الطوارئ الآن: افتح زيارة طوارئ</label>
+            <label class="sx-label-f wide np-ed">الشكوى<input class="sx-input" id="np-cmp" maxlength="300"></label>
+            <label class="sx-label-f np-ed">طريقة الوصول<select class="sx-input" id="np-arr"><option value="walk_in">بنفسه</option><option value="ambulance">إسعاف</option><option value="referral">تحويل</option></select></label>
+          </div>
+          <div class="sx-row"><small id="np-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">تسجيل</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-birth" hidden>
+      <button type="button" class="sx-back" id="bi-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="bi-who">الأم</h1><p class="sx-stat-s" id="bi-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="bi-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="birth"></span>تسجيل ولادة</h2><span class="sx-stat-s">تُسجَّل على زيارة الأم بوقت الولادة. ملف المولود يُفتح ويُربط على الموقع.</span></div>
+        <form id="f-birth" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">وقت الولادة<input class="sx-input" id="bi-time" inputmode="numeric" dir="ltr" placeholder="14:30" maxlength="5"></label>
+            <label class="sx-label-f">اليوم<select class="sx-input" id="bi-day"><option value="0">اليوم</option><option value="1">أمس</option></select></label>
+            <label class="sx-label-f">النتيجة<select class="sx-input" id="bi-outcome"><option value="live">ولادة حية</option><option value="stillbirth">ولادة جنين ميت</option></select></label>
+            <label class="sx-label-f">جنس المولود<select class="sx-input" id="bi-sex"><option value="male">ذكر</option><option value="female">أنثى</option><option value="undetermined">غير محدد</option></select></label>
+            <label class="sx-label-f">الوزن (غ)<input class="sx-input" id="bi-weight" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">عمر الحمل (أسابيع)<input class="sx-input" id="bi-gestation" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">طريقة الولادة<select class="sx-input" id="bi-mode"><option value="spontaneous">طبيعية</option><option value="assisted">مساعدة</option><option value="caesarean">قيصرية</option></select></label>
+            <label class="sx-label-f">عدد المواليد<input class="sx-input" id="bi-plurality" inputmode="numeric" dir="ltr" value="1"></label>
+            <label class="sx-label-f">ترتيب المولود<input class="sx-input" id="bi-order" inputmode="numeric" dir="ltr" value="1"></label>
+            <label class="sx-label-f bi-apgar">أبغار دقيقة 1<input class="sx-input" id="bi-apgar1" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f bi-apgar">أبغار دقيقة 5<input class="sx-input" id="bi-apgar5" inputmode="numeric" dir="ltr"></label>
+          </div>
+          <div class="sx-row"><small id="bi-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ الولادة</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-ack" hidden>
+      <button type="button" class="sx-back" id="ak-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="ak-who">إنذار</h1><p class="sx-stat-s" id="ak-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="ak-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="alert"></span>الاستجابة للإنذار</h2><span class="sx-stat-s">الإغلاق يبقى على الموقع بمراجعة الطبيب.</span></div>
+        <form id="f-ack" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="warn-box" id="ak-alert" data-tone="crit"></div>
+          <div class="vgrid">
+            <label class="sx-label-f">الاستجابة<select class="sx-input" id="ak-resp"><option value="reviewed">روجِع المريض</option><option value="observations_increased">زيد تكرار القياس</option><option value="doctor_called">استُدعي الطبيب</option><option value="consultant_called">استُدعي الاختصاصي</option><option value="rapid_response">فريق الاستجابة السريعة</option><option value="other">غير ذلك</option></select></label>
+            <label class="sx-label-f wide">ملاحظة<textarea class="sx-input" id="ak-note" rows="3" maxlength="500"></textarea></label>
+          </div>
+          <div class="sx-row"><small id="ak-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ الاستجابة</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-icu" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">العناية المركّزة</p><h1 class="sx-h1">مرضى العناية المركّزة</h1>
+        <p class="sx-lead">العلامات مع درجة NEWS2، والتهوية، والتسليم بصيغة SBAR، كلٌّ بوقت تسجيله. قبول التسليم يبقى على الموقع.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="icu-list"></ul></div>
+    </section>
+    <section id="v-icuf" hidden>
+      <button type="button" class="sx-back" id="if-back"><span data-icon="back"></span>العناية المركّزة</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="if-who">مريض</h1><p class="sx-stat-s" id="if-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="if-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="icu"></span><span id="if-title">التهوية</span></h2><span class="sx-stat-s" id="if-sub"></span></div>
+        <form id="f-icu" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="if-vent">
+            <label class="sx-label-f">النمط<select class="sx-input" id="iv-mode"><option value="room_air">هواء الغرفة</option><option value="nasal_cannula">قنية أنفية</option><option value="face_mask">قناع</option><option value="hfnc">تدفق عالٍ HFNC</option><option value="niv_cpap">CPAP</option><option value="niv_bipap">BiPAP</option><option value="invasive_vc">تهوية غازية حجمية</option><option value="invasive_pc">تهوية غازية ضغطية</option><option value="invasive_psv">دعم ضغطي</option><option value="other">غير ذلك</option></select></label>
+            <label class="sx-label-f">مجرى الهواء<select class="sx-input" id="iv-airway"><option value="none">لا يوجد</option><option value="ett">أنبوب رغامي</option><option value="tracheostomy">فغر رغامي</option><option value="other">غير ذلك</option></select></label>
+            <label class="sx-label-f">FiO2 %<input class="sx-input" id="iv-fio2" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">PEEP<input class="sx-input" id="iv-peep" inputmode="decimal" dir="ltr"></label>
+            <label class="sx-label-f">الحجم المدّي مل<input class="sx-input" id="iv-tidal_ml" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">المعدل المضبوط<input class="sx-input" id="iv-set_rate" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">ضغط الذروة<input class="sx-input" id="iv-peak_cmh2o" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f">التدفق ل/د<input class="sx-input" id="iv-flow_lpm" inputmode="decimal" dir="ltr"></label>
+            <label class="sx-label-f wide">ملاحظة (اختياري)<input class="sx-input" id="iv-note" maxlength="500"></label>
+          </div>
+          <div class="vgrid" id="if-sbar" hidden>
+            <label class="sx-label-f wide">الوضع S<textarea class="sx-input" id="sb-situation" rows="2" maxlength="1000"></textarea></label>
+            <label class="sx-label-f wide">الخلفية B<textarea class="sx-input" id="sb-background" rows="3" maxlength="2000"></textarea></label>
+            <label class="sx-label-f wide">التقييم A<textarea class="sx-input" id="sb-assessment" rows="3" maxlength="2000"></textarea></label>
+            <label class="sx-label-f wide">التوصية R<textarea class="sx-input" id="sb-recommendation" rows="3" maxlength="2000"></textarea></label>
+          </div>
+          <div class="sx-row"><small id="if-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="if-go">حفظ</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-theatre" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">العمليات</p><h1 class="sx-h1">عمليات اليوم</h1>
+        <p class="sx-lead">سجّل كل خطوة وقت حدوثها: قائمة التحقق، ووقفة التأكد، ومراحل العملية، وسجل التخدير، والإفاقة. القواعد نفسها تُطبَّق عند الإرسال.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="th-list"></ul></div>
+    </section>
+
+    <section id="v-case" hidden>
+      <button type="button" class="sx-back" id="cs-back"><span data-icon="back"></span>العمليات</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="cs-who">عملية</h1><p class="sx-stat-s" id="cs-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="cs-allergy" hidden></span>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="theatre" id="cs-icon"></span><span id="cs-title">خطوة</span></h2><span class="sx-stat-s" id="cs-sub"></span></div>
+        <form id="f-case" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid" id="cs-check" hidden></div>
+          <div class="vgrid" id="cs-note-row" hidden>
+            <label class="sx-label-f wide" id="cs-note-l">ملاحظة (اختياري)<textarea class="sx-input" id="cs-note" rows="3" maxlength="2000"></textarea></label>
+          </div>
+          <div class="vgrid" id="cs-chart" hidden>
+            <label class="sx-label-f">القيد<select class="sx-input" id="ch-kind"><option value="vitals">علامات حيوية</option><option value="drug">دواء</option><option value="fluid">سوائل</option><option value="output">فاقد</option><option value="airway">مجرى الهواء</option><option value="note">ملاحظة</option></select></label>
+            <div class="vgrid wide sub" data-k="vitals">
+              <label class="sx-label-f">النبض<input class="sx-input" id="ch-hr" inputmode="numeric" dir="ltr"></label>
+              <label class="sx-label-f">الانقباضي<input class="sx-input" id="ch-sbp" inputmode="numeric" dir="ltr"></label>
+              <label class="sx-label-f">الانبساطي<input class="sx-input" id="ch-dbp" inputmode="numeric" dir="ltr"></label>
+              <label class="sx-label-f">الأكسجين %<input class="sx-input" id="ch-spo2" inputmode="numeric" dir="ltr"></label>
+              <label class="sx-label-f">EtCO₂<input class="sx-input" id="ch-etco2" inputmode="numeric" dir="ltr"></label>
+              <label class="sx-label-f">الحرارة °C<input class="sx-input" id="ch-temp" inputmode="decimal" dir="ltr"></label>
+            </div>
+            <div class="vgrid wide sub" data-k="drug" hidden>
+              <label class="sx-label-f">اسم الدواء<input class="sx-input" id="ch-dname" maxlength="120"></label>
+              <label class="sx-label-f">الجرعة<input class="sx-input" id="ch-dose" inputmode="decimal" dir="ltr"></label>
+              <label class="sx-label-f">الوحدة<select class="sx-input" id="ch-unit"><option value="mg">ملغ</option><option value="mcg">مكغ</option><option value="g">غ</option><option value="ml">مل</option><option value="units">وحدة</option><option value="mmol">مليمول</option></select></label>
+              <label class="sx-label-f">الطريق<select class="sx-input" id="ch-route"><option value="iv">وريدي</option><option value="im">عضلي</option><option value="sc">تحت الجلد</option><option value="inhaled">استنشاق</option><option value="spinal">نخاعي</option><option value="epidural">فوق الجافية</option><option value="nerve_block">إحصار عصبي</option><option value="local">موضعي</option><option value="oral">فموي</option></select></label>
+            </div>
+            <div class="vgrid wide sub" data-k="fluid" hidden>
+              <label class="sx-label-f">ما هو<input class="sx-input" id="ch-fname" maxlength="120" placeholder="مثل: محلول ملحي، هارتمان، دم"></label>
+              <label class="sx-label-f">الكمية (مل)<input class="sx-input" id="ch-vol" inputmode="numeric" dir="ltr"></label>
+            </div>
+            <div class="vgrid wide sub" data-k="airway" hidden>
+              <label class="sx-label-f">الوسيلة<select class="sx-input" id="ch-device"><option value="mask">قناع وجه</option><option value="lma">قناع حنجري</option><option value="ett">أنبوب رغامي</option><option value="tracheostomy">فغر رغامي</option><option value="nasal">قنية أنفية</option><option value="removed">أُزيلت الوسيلة</option></select></label>
+            </div>
+            <label class="sx-label-f wide sub" data-k="note" hidden>الملاحظة<input class="sx-input" id="ch-note" maxlength="1000"></label>
+          </div>
+          <div class="vgrid" id="cs-score" hidden></div>
+          <div class="sx-row"><small id="cs-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="cs-go">تأكيد</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-cash" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">الصندوق</p><h1 class="sx-h1">فواتير بانتظار الدفع</h1>
+        <p class="sx-lead">المبلغ يُسجَّل بوقت قبضه ويُعطى إيصالًا مؤقتًا، ورقم الإيصال الحقيقي يصل عند توفر الاتصال. إصدار الفواتير والمطالبات يبقى على الموقع.</p></div></div>
+      <div class="sx-panel list-panel"><ul class="sx-list" id="cash-list"></ul></div>
+    </section>
+    <section id="v-pay" hidden>
+      <button type="button" class="sx-back" id="py-back"><span data-icon="back"></span>الصندوق</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="py-who">مريض</h1><p class="sx-stat-s" id="py-where"></p></div>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="cash"></span><span>قبض مبلغ</span></h2><span class="sx-stat-s" id="py-sub"></span></div>
+        <form id="f-pay" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">المبلغ<input class="sx-input" id="py-amount" inputmode="decimal" dir="ltr"></label>
+            <label class="sx-label-f">طريقة الدفع<select class="sx-input" id="py-method"><option value="cash">نقدًا</option><option value="card">بطاقة</option><option value="transfer">تحويل</option></select></label>
+            <label class="sx-label-f wide">مرجع (اختياري)<input class="sx-input" id="py-ref" maxlength="60" dir="auto"></label>
+          </div>
+          <div class="sx-row"><small id="py-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary" id="py-go">حفظ الدفعة</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-stores" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">المخازن</p><h1 class="sx-h1">المخازن والتوريدات</h1>
+        <p class="sx-lead">الصرف من المخزن واستلام التوريد يُسجَّلان بوقت حدوثهما. الجرد وطلبات الشراء والموردون تبقى على الموقع.</p></div></div>
+      <div class="sx-panel list-panel"><div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="truck"></span>توريدات بانتظار الاستلام</h2></div><ul class="sx-list" id="po-list"></ul></div>
+      <div id="store-list"></div>
+    </section>
+    <section id="v-issue" hidden>
+      <button type="button" class="sx-back" id="is-back"><span data-icon="back"></span>المخازن</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="is-who">صنف</h1><p class="sx-stat-s" id="is-where"></p></div>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="store"></span><span>صرف من المخزن</span></h2><span class="sx-stat-s" id="is-sub"></span></div>
+        <form id="f-issue" class="sx-panel-b" autocomplete="off" novalidate>
+          <div class="vgrid">
+            <label class="sx-label-f">الكمية<input class="sx-input" id="is-qty" inputmode="numeric" dir="ltr"></label>
+            <label class="sx-label-f wide">إلى أين أو لماذا (اختياري)<input class="sx-input" id="is-note" maxlength="200"></label>
+          </div>
+          <p class="warn-box" id="is-warn" hidden></p>
+          <div class="sx-row"><small id="is-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ الصرف</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="v-recv" hidden>
+      <button type="button" class="sx-back" id="rv-back"><span data-icon="back"></span>المخازن</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="rv-who">طلب شراء</h1><p class="sx-stat-s" id="rv-where"></p></div>
+      </div>
+      <div class="sx-panel form-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="truck"></span><span>استلام توريد</span></h2><span class="sx-stat-s">اكتب ما وصل فقط، واترك الباقي فارغًا.</span></div>
+        <form id="f-recv" class="sx-panel-b" autocomplete="off" novalidate>
+          <div id="rv-lines"></div>
+          <div class="vgrid">
+            <label class="sx-label-f">رقم إشعار التسليم (اختياري)<input class="sx-input" id="rv-ref" maxlength="60" dir="auto"></label>
+            <label class="sx-label-f">ملاحظة (اختياري)<input class="sx-input" id="rv-note" maxlength="200"></label>
+          </div>
+          <div class="sx-row"><small id="rv-err" class="err"></small><button type="submit" class="sx-btn sx-btn-primary">حفظ الاستلام</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-reports" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">التقارير</p><h1 class="sx-h1">تقارير وقت الانقطاع</h1>
+        <p class="sx-lead" id="rp-lead">محسوبة من القائمة المحفوظة على هذا الكمبيوتر، مع ما سُجّل عليه. الإدارة والصلاحيات والتقارير المالية تبقى على الموقع.</p></div></div>
+      <div class="sx-grid sx-stats" id="rp-stats"></div>
+      <div class="sx-panel list-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="print"></span>قوائم للطباعة</h2><span class="sx-stat-s">اطبعها ورقًا احتياطيًا إذا طال الانقطاع.</span></div>
+        <ul class="sx-list" id="rp-lists"></ul>
+      </div>
+    </section>
+    <!-- Online sections (online.js): read and written live with the hospital, never offline -->
+    <section id="v-online" hidden>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">الإدارة والمالية</p><h1 class="sx-h1">أقسام تعمل مع الاتصال</h1>
+        <p class="sx-lead">هذه الأقسام تُقرأ وتُكتب مباشرة مع المستشفى، بنفس فحوصات الموقع لحظة الحفظ، ولا تُحفظ للإرسال لاحقًا.</p></div></div>
+      <p class="warn-box" id="on-offline" hidden>لا يوجد اتصال بالمستشفى الآن. هذه الأقسام تحتاج الاتصال، أما أقسام المرضى فتعمل بدونه.</p>
+      <div class="sx-panel acct-strip" id="on-account" hidden></div>
+      <div class="sx-grid on-cards" id="on-cards"></div>
+    </section>
+    <section id="v-bill" hidden>
+      <button type="button" class="sx-back" id="bl-back"><span data-icon="back"></span>الإدارة والمالية</button>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">المالية</p><h1 class="sx-h1" id="bl-title">الفوترة</h1>
+        <p class="sx-lead">الفواتير والأسعار والدفعات كما في الموقع. كل حفظ يُفحص في المستشفى لحظتها.</p></div>
+        <div class="sx-seg" id="bl-branch" role="group" aria-label="الفرع"></div></div>
+      <div class="sx-row tight bar"><div class="sx-seg" id="bl-tabs" role="group" aria-label="العرض"></div><div class="sx-seg" id="bl-sub" role="group" aria-label="التصفية"></div></div>
+      <p class="warn-box" id="bl-err" hidden></p>
+      <div id="bl-body"></div>
+    </section>
+    <section id="v-sec" hidden>
+      <button type="button" class="sx-back" id="sc-back"><span data-icon="back"></span>الإدارة والمالية</button>
+      <div class="sx-page-h"><div><p class="sx-eyebrow" id="sc-eyebrow"></p><h1 class="sx-h1" id="sc-title">الإدارة والمالية</h1>
+        <p class="sx-lead" id="sc-lead"></p></div>
+        <div class="sx-seg" id="sc-branch" role="group" aria-label="الفرع"></div></div>
+      <div class="sx-row tight bar"><div class="sx-seg" id="sc-tabs" role="group" aria-label="العرض"></div><div class="sx-seg" id="sc-sub" role="group" aria-label="المدة"></div></div>
+      <p class="warn-box" id="sc-err" hidden></p>
+      <div id="sc-body"></div>
+    </section>
+    <section id="v-inv" hidden>
+      <button type="button" class="sx-back" id="iv-back"><span data-icon="back"></span>الفواتير</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="iv-who">فاتورة</h1><p class="sx-stat-s" id="iv-where"></p></div>
+        <span class="sx-badge" id="iv-status"></span>
+      </div>
+      <p class="warn-box" id="iv-err" hidden></p>
+      <div id="iv-body"></div>
+    </section>
+
+    <div id="print-area" hidden></div>
+
+    <p id="msg" class="toast" role="status" aria-live="polite"></p>
     <p class="foot">الإصدار <span id="ver">0.1.0</span></p>
   </main>
+
+  <!-- Bottom dock: the website's floating glass dock -->
+  <nav class="sx-dock" id="dock" aria-label="الأقسام" hidden>
+    <ul>
+      <li><button type="button" class="sx-dock-i" id="d-patients" aria-current="page" data-tip="المرضى" aria-label="المرضى"><span data-icon="patients"></span></button><span class="sx-dock-dot" data-on></span></li>
+      <li data-group-start><button type="button" class="sx-dock-i" id="d-send" data-tip="إرسال الآن" aria-label="إرسال الآن"><span data-icon="send"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-lab-li"><button type="button" class="sx-dock-i" id="d-lab" data-tip="المختبر" aria-label="المختبر"><span data-icon="lab"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-icu-li"><button type="button" class="sx-dock-i" id="d-icu" data-tip="العناية المركّزة" aria-label="العناية المركّزة"><span data-icon="icu"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-th-li"><button type="button" class="sx-dock-i" id="d-th" data-tip="العمليات" aria-label="العمليات"><span data-icon="theatre"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-bl-li"><button type="button" class="sx-dock-i" id="d-bl" data-tip="نقل الدم" aria-label="نقل الدم"><span data-icon="blood"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-img-li"><button type="button" class="sx-dock-i" id="d-img" data-tip="الأشعة" aria-label="الأشعة"><span data-icon="imaging"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-cash-li"><button type="button" class="sx-dock-i" id="d-cash" data-tip="الصندوق" aria-label="الصندوق"><span data-icon="cash"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-st-li"><button type="button" class="sx-dock-i" id="d-st" data-tip="المخازن" aria-label="المخازن"><span data-icon="store"></span></button><span class="sx-dock-dot"></span></li>
+      <li hidden id="d-ph-li"><button type="button" class="sx-dock-i" id="d-ph" data-tip="الصيدلية" aria-label="الصيدلية"><span data-icon="pharmacy"></span></button><span class="sx-dock-dot"></span></li>
+      <li data-group-start><button type="button" class="sx-dock-i" id="d-online" data-tip="الإدارة والمالية" aria-label="الإدارة والمالية"><span data-icon="hub"></span></button><span class="sx-dock-dot"></span></li>
+      <li><button type="button" class="sx-dock-i" id="d-rep" data-tip="التقارير" aria-label="التقارير"><span data-icon="report"></span></button><span class="sx-dock-dot"></span></li>
+      <li><button type="button" class="sx-dock-i" id="d-refresh" data-tip="تحديث القائمة" aria-label="تحديث القائمة"><span data-icon="refresh"></span></button><span class="sx-dock-dot"></span></li>
+    </ul>
+  </nav>
+
+  <script src="icons.js"></script>
   <script src="app.js"></script>
+  <script src="online.js"></script>
+  <script src="online-finance.js"></script>
+  <script src="online-staff.js"></script>
+  <script src="online-supply.js"></script>
+  <script src="online-payables.js"></script>
+  <script src="online-reports.js"></script>
+  <script src="online-admin.js"></script>
 </body>
 </html>

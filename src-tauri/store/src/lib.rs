@@ -8,6 +8,9 @@
 //!   harmless: the gateway answers "duplicate" (offline.submit_event is idempotent on the event id).
 //! - The downtime copy (the patients, beds and appointments the signed-in person may see) is kept in the same encrypted file, for
 //!   that person only and for `SNAPSHOT_TTL_MS`. It is a copy, not a record: it is replaced on every refresh and dropped when stale.
+//! - Offline sign-in: after a person signs in WITH the internet using their own code, an Argon2id hash of that code is kept here
+//!   (never the code), for `OFFLINE_SIGN_IN_TTL_MS`. Without the internet they can sign in against it; 5 wrong codes lock them out
+//!   on this computer for 15 minutes, and the count survives a restart.
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -15,13 +18,30 @@ use std::path::Path;
 
 pub const KEY_LEN: usize = 32;
 /// Kinds the hospital's gateway accepts today (apps/hospital/src/server/offline-submit.ts).
-pub const KINDS: [&str; 4] = ["vitals", "check_in", "dose", "note"];
+pub const KINDS: [&str; 42] = [
+    "vitals", "check_in", "dose", "note",
+    "fluid", "task_done", "assessment", "triage", // migration 7300
+    "specimen_collect", "lab_results",            // migration 7400
+    "dispense",                                   // migration 7500
+    "rx", "lab_order", "order", "order_cancel",   // migration 7600
+    "imaging_done", "imaging_not_done", "imaging_report", // migration 7700
+    "transfusion_obs", "transfusion_end", "transfusion_reaction", // migration 7800
+    "theatre_checklist", "theatre_stage", "anaesthesia_chart", "anaesthesia_stage", "recovery_score", // migration 7900
+    "ews_obs", "ews_ack", "icu_vent", "icu_handover", // migration 8000
+    "patient_register", "ed_arrival", "birth", // migration 8100
+    "bed_move", "ed_care", "ed_decision", "discharge", "appt_no_show", "appt_cancel", // migration 8200
+    "payment", "stock_issue", "po_receive", // migration 8300
+];
 const MAX_PAYLOAD: usize = 20_000;
 /// After this many tries that the server asked to retry, an event stops being sent automatically and waits for a person.
 pub const MAX_ATTEMPTS: i64 = 50;
 /// How long a downtime copy may be shown. The hospital holds vitals and notes recorded more than 72 hours ago for review, so an older
 /// list is no use for recording either.
 pub const SNAPSHOT_TTL_MS: i64 = 72 * 3_600_000;
+/// How long after their last sign-in with the internet a person may still sign in on this computer without it.
+pub const OFFLINE_SIGN_IN_TTL_MS: i64 = 72 * 3_600_000;
+pub const OFFLINE_MAX_FAILURES: i64 = 5;
+pub const OFFLINE_LOCK_MS: i64 = 15 * 60_000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -121,6 +141,16 @@ begin select raise(abort, 'an event cannot be changed'); end;
 
 create table if not exists meta (key text primary key, value text not null);
 
+-- Who may sign in on this computer without the internet: an Argon2id hash of their own code (PHC string), never the code.
+create table if not exists offline_people (
+  person       text primary key,
+  name         text not null,
+  pin_hash     text not null,
+  saved_at     integer not null,
+  failures     integer not null default 0,
+  locked_until integer not null default 0
+);
+
 -- The last downtime copy: one row, for one person.
 create table if not exists snapshot (
   one      integer primary key check (one = 1),
@@ -169,10 +199,12 @@ impl Store {
     }
 
     /// The oldest waiting events, at most `limit`, ready to send (with the last known clock difference to the server).
-    pub fn pending(&self, limit: usize) -> Result<Vec<Event>> {
+    /// The oldest waiting events recorded by `person`. The hospital writes each event as the person who sends it, so an event is
+    /// only ever sent in its own author's session: another person's events wait until that person signs in with the internet.
+    pub fn pending(&self, person: &str, limit: usize) -> Result<Vec<Event>> {
         let offset = self.clock_offset()?;
-        let mut st = self.db.prepare("select id, kind, subject, payload, device_time from events where state = 'queued' order by seq limit ?1")?;
-        let rows = st.query_map([limit as i64], |r| {
+        let mut st = self.db.prepare("select id, kind, subject, payload, device_time from events where state = 'queued' and person = ?1 order by seq limit ?2")?;
+        let rows = st.query_map(params![person, limit as i64], |r| {
             let payload: String = r.get(3)?;
             Ok(Event {
                 id: r.get(0)?,
@@ -278,6 +310,88 @@ impl Store {
 
     pub fn forget_snapshot(&self) -> Result<()> {
         self.db.execute("delete from snapshot", [])?;
+        Ok(())
+    }
+}
+
+/// The answer to an offline sign-in.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OfflineCheck {
+    Ok { name: String },
+    /// Wrong code; `left` tries before the lock.
+    Wrong { left: i64 },
+    Locked { until_ms: i64 },
+    /// Never signed in here with the internet, or too long ago: they must sign in with the internet first.
+    Unknown,
+}
+
+impl Store {
+    /// Remembers `person`'s own code for offline sign-in (after the hospital accepted it). Replaces an older code and clears the count.
+    pub fn remember_pin(&self, person: &str, name: &str, pin: &str, now_ms: i64) -> Result<()> {
+        use argon2::password_hash::{PasswordHasher, SaltString};
+        if uuid::Uuid::parse_str(person).is_err() || pin.len() != 6 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(StoreError::Invalid("offline sign-in"));
+        }
+        let mut raw = [0u8; 16];
+        getrandom::fill(&mut raw).map_err(|_| StoreError::Invalid("random"))?;
+        let salt = SaltString::encode_b64(&raw).map_err(|_| StoreError::Invalid("salt"))?;
+        let hash = argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).map_err(|_| StoreError::Invalid("hash"))?.to_string();
+        self.db.execute(
+            "insert into offline_people (person, name, pin_hash, saved_at) values (?1, ?2, ?3, ?4)
+             on conflict (person) do update set name = excluded.name, pin_hash = excluded.pin_hash, saved_at = excluded.saved_at,
+               failures = 0, locked_until = 0",
+            params![person, name, hash, now_ms],
+        )?;
+        Ok(())
+    }
+
+    /// Checks a code without the internet. Every wrong code is counted before the answer, in the database.
+    pub fn check_pin(&self, person: &str, pin: &str, now_ms: i64) -> Result<OfflineCheck> {
+        use argon2::password_hash::{PasswordHash, PasswordVerifier};
+        let row: Option<(String, String, i64, i64, i64)> = self.db
+            .query_row("select name, pin_hash, saved_at, failures, locked_until from offline_people where person = ?1", [person],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .optional()?;
+        let Some((name, hash, saved, failures, locked_until)) = row else { return Ok(OfflineCheck::Unknown) };
+        if now_ms - saved > OFFLINE_SIGN_IN_TTL_MS || saved - now_ms > OFFLINE_SIGN_IN_TTL_MS {
+            self.db.execute("delete from offline_people where person = ?1", [person])?;
+            return Ok(OfflineCheck::Unknown);
+        }
+        if locked_until > now_ms {
+            return Ok(OfflineCheck::Locked { until_ms: locked_until });
+        }
+        let failures = if locked_until > 0 { 0 } else { failures };
+        let parsed = PasswordHash::new(&hash).map_err(|_| StoreError::Invalid("stored hash"))?;
+        if argon2::Argon2::default().verify_password(pin.as_bytes(), &parsed).is_ok() {
+            self.db.execute("update offline_people set failures = 0, locked_until = 0 where person = ?1", [person])?;
+            return Ok(OfflineCheck::Ok { name });
+        }
+        let failures = failures + 1;
+        if failures >= OFFLINE_MAX_FAILURES {
+            let until = now_ms + OFFLINE_LOCK_MS;
+            self.db.execute("update offline_people set failures = 0, locked_until = ?2 where person = ?1", params![person, until])?;
+            return Ok(OfflineCheck::Locked { until_ms: until });
+        }
+        self.db.execute("update offline_people set failures = ?2, locked_until = 0 where person = ?1", params![person, failures])?;
+        Ok(OfflineCheck::Wrong { left: OFFLINE_MAX_FAILURES - failures })
+    }
+
+    /// The people who may sign in without the internet now (id, name), by name.
+    pub fn offline_people(&self, now_ms: i64) -> Result<Vec<(String, String)>> {
+        let mut st = self.db.prepare("select person, name from offline_people where saved_at >= ?1 and saved_at <= ?2 order by name")?;
+        let rows = st.query_map(params![now_ms - OFFLINE_SIGN_IN_TTL_MS, now_ms + OFFLINE_SIGN_IN_TTL_MS], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// One person may no longer sign in offline (the hospital refused their code, or ended their access).
+    pub fn forget_pin(&self, person: &str) -> Result<()> {
+        self.db.execute("delete from offline_people where person = ?1", [person])?;
+        Ok(())
+    }
+
+    /// The device was unlinked: nobody may sign in offline any more, and the downtime copy goes too. Recorded events stay.
+    pub fn forget_people(&self) -> Result<()> {
+        self.db.execute_batch("delete from offline_people; delete from snapshot;")?;
         Ok(())
     }
 }
