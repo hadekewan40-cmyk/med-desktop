@@ -27,7 +27,7 @@
   function open() { M.online.full.openAdmin("الإدارة", "قوالب الطباعة", "صمّم شكل كل ورقة تطبعها منشأتك، مع معاينة تقريبية. كل خيار هنا قائمة محددة أو رقم أو نص قصير يُطبع كما هو.", load); }
   function load() {
     $("sc-err").hidden = true;
-    O.useFull(SECTION, true);
+    O.setFull(SECTION, true);
     var q = {}; if (S.b) q.b = S.b;
     return O.read(SECTION, q).then(function (d) { S.data = d; S.b = d.branch || ""; S.dirty = false; paint(); }).catch(function (e) { M.online.full.problem(e, load); });
   }

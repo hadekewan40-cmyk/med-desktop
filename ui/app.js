@@ -54,29 +54,149 @@
     if (code === "network") return NET[e.kind] || NET.request;
     return WORDS[code] || WORDS.failed;
   }
-  var AREAS = { "v-lab": "d-lab", "v-results": "d-lab", "v-pharmacy": "d-ph", "v-dispense": "d-ph", "v-imaging": "d-img", "v-study": "d-img", "v-blood": "d-bl", "v-tx": "d-bl", "v-theatre": "d-th", "v-case": "d-th", "v-icu": "d-icu", "v-icuf": "d-icu", "v-cash": "d-cash", "v-pay": "d-cash", "v-stores": "d-st", "v-issue": "d-st", "v-recv": "d-st", "v-reports": "d-rep" };
-  var DOCK = ["d-patients", "d-lab", "d-ph", "d-img", "d-bl", "d-th", "d-icu", "d-cash", "d-st", "d-rep"];
+  // The dock: the website's sections in the website's order, names and icons (apps/hospital/src/system-ui/nav.ts, copy.ts, icons.tsx).
+  // A section appears once this app has its screen and the person may use it there.
+  // Groups diagnostics, supply, finance and admin sit in the side panel (ADMIN_GROUPS on the website); the rest in the bottom dock.
+  // `online` names the online section (online.js) a panel row opens when the app has no screen of its own for it.
+  var NAV = [
+    { id: "d-today", key: "dashboard", group: "overview", icon: "today", name: "لوحة اليوم" },
+    { id: "d-patients", key: "registry", group: "front", icon: "patients", name: "سجل المرضى" },
+    { id: "d-appt", key: "scheduling", group: "front", icon: "calendar", name: "المواعيد والانتظار" },
+    { id: "d-visits", key: "encounter", group: "clinical", icon: "visits", name: "الزيارات" },
+    { id: "d-clin", key: "clinical", group: "clinical", icon: "record", name: "السجلات السريرية" },
+    { id: "d-orders", key: "orders", group: "clinical", icon: "orders", name: "الطلبات والإحالات" },
+    { id: "d-nurse", key: "nursing", group: "clinical", icon: "nursing", name: "التمريض" },
+    { id: "d-ews", key: "ews", group: "clinical", icon: "ews", name: "الإنذار المبكر" },
+    { id: "d-wards", key: "adt", group: "acute", icon: "bed", name: "الدخول والأسرّة والنقل" },
+    { id: "d-er", key: "emergency", group: "acute", icon: "emergency", name: "قسم الطوارئ" },
+    { id: "d-th", key: "theatre", group: "acute", icon: "theatre", name: "غرف العمليات" },
+    { id: "d-an", key: "anaesthesia", group: "acute", icon: "anaesthesia", name: "التخدير" },
+    { id: "d-lab", key: "lab", group: "diagnostics", icon: "lab", name: "المختبر", panel: true },
+    { id: "p-labc", key: "lab_critical", group: "diagnostics", icon: "lab", name: "القيم الحرجة", panel: true, online: "lab" },
+    { id: "d-bl", key: "blood_bank", group: "diagnostics", icon: "blood", name: "بنك الدم", panel: true },
+    { id: "d-img", key: "imaging", group: "diagnostics", icon: "imaging", name: "الأشعة", panel: true },
+    { id: "d-ph", key: "pharmacy", group: "supply", icon: "pharmacy", name: "الصيدلية", panel: true },
+    { id: "d-st", key: "inventory", group: "supply", icon: "inventory", name: "المخزون والمشتريات", panel: true },
+    { id: "d-cash", key: "billing", group: "finance", icon: "billing", name: "الفوترة والصندوق", panel: true },
+    { id: "p-fin", key: "finance", group: "finance", icon: "ledger", name: "الحسابات العامة", panel: true, online: "finance" },
+    { id: "p-pay", key: "payroll", group: "finance", icon: "payroll", name: "الرواتب", panel: true, online: "payroll" },
+    { id: "p-ros", key: "workforce", group: "admin", icon: "roster", name: "جدول الموظفين", panel: true, online: "roster" },
+    { id: "p-rep", key: "reports", group: "admin", icon: "reports", name: "التقارير", panel: true, online: "reports" },
+    { id: "p-staff", key: "admin", group: "admin", icon: "org", name: "الموظفون والصلاحيات", panel: true, online: "staff" },
+    { id: "p-aud", key: "audit", group: "admin", icon: "audit", name: "سجل التدقيق", panel: true, online: "audit" },
+    { id: "p-sub", key: "subscription", group: "admin", icon: "plan", name: "الاشتراك والدفع", panel: true, online: "subscription" },
+    { id: "p-more", key: "*", group: "admin", icon: "briefcase", name: "أقسام أخرى", panel: true }
+  ];
+  var GROUP_NAMES = { diagnostics: "التشخيص", supply: "الصيدلية والمخزون", finance: "المالية", admin: "الإدارة" };
+  (function buildDock() {
+    var ul = document.getElementById("dock-list"), tip = null, prev = null;
+    NAV.filter(function (i) { return !i.panel; }).forEach(function (i) {
+      var li = document.createElement("li");
+      li.id = i.id + "-li";
+      if (prev && prev.group !== i.group) li.setAttribute("data-group-start", "true");
+      prev = i;
+      if (i.id !== "d-today" && i.id !== "d-patients") li.hidden = true;
+      var a = document.createElement("button");
+      a.type = "button"; a.className = "sx-dock-i"; a.id = i.id; a.setAttribute("aria-label", i.name); a.dataset.icon = "nav-" + i.icon;
+      a.addEventListener("pointerenter", function () { if (tip) tip.remove(); tip = document.createElement("span"); tip.className = "sx-dock-tip"; tip.setAttribute("aria-hidden", "true"); tip.textContent = i.name; li.insertBefore(tip, a); });
+      a.addEventListener("pointerleave", function () { if (tip) { tip.remove(); tip = null; } });
+      var dot = document.createElement("span"); dot.className = "sx-dock-dot"; dot.setAttribute("aria-hidden", "true");
+      li.appendChild(a); li.appendChild(dot); ul.appendChild(li);
+    });
+    // The side panel: the website's markup (shell.tsx SidePanel). The edge and the handle open it, the top bar button toggles it.
+    var list = document.getElementById("sx-spanel-list"), box = null, group = null;
+    NAV.filter(function (i) { return i.panel; }).forEach(function (i) {
+      if (i.group !== group) {
+        group = i.group;
+        var g = document.createElement("div"); g.dataset.group = group;
+        var h = document.createElement("p"); h.className = "sx-spanel-h"; h.textContent = GROUP_NAMES[group];
+        box = document.createElement("ul");
+        g.appendChild(h); g.appendChild(box); list.appendChild(g);
+      }
+      var li = document.createElement("li"); li.id = i.id + "-li"; li.hidden = true;
+      var b = document.createElement("button"); b.type = "button"; b.className = "sx-prow w-full"; b.id = i.id; b.dataset.icon = "nav-" + i.icon;
+      var ic = document.createElement("span"); ic.className = "sx-prow-i";
+      var l = document.createElement("span"); l.className = "sx-prow-l text-start"; l.textContent = i.name;
+      b.appendChild(ic); b.appendChild(l); li.appendChild(b); box.appendChild(li);
+      b.addEventListener("click", function () {
+        panel(false);
+        if (i.id === "p-more") { if (window.MED.online) window.MED.online.hub(); return; }
+        if (i.online && window.MED.online) window.MED.online.open(i.online);
+      });
+    });
+  })();
+  function panelGroups() {
+    Array.prototype.forEach.call(document.querySelectorAll("#sx-spanel-list > div"), function (g) {
+      g.hidden = !g.querySelector("li:not([hidden])");
+    });
+  }
+  var panelTimer = null;
+  function panel(open) {
+    if (panelTimer) { clearTimeout(panelTimer); panelTimer = null; }
+    var p = $("sx-side-panel");
+    p.dataset.open = open ? "true" : "false";
+    p.toggleAttribute("inert", !open);
+    $("sx-spanel-scrim").dataset.open = open ? "true" : "false";
+    $("sx-handle").setAttribute("aria-expanded", open ? "true" : "false");
+    $("d-online").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function panelLater(open, ms) { if (panelTimer) clearTimeout(panelTimer); panelTimer = setTimeout(function () { panelTimer = null; panel(open); }, ms); }
+  $("d-online").addEventListener("click", function () { panel($("sx-side-panel").dataset.open !== "true"); });
+  $("sx-handle").addEventListener("click", function () { panel($("sx-side-panel").dataset.open !== "true"); });
+  $("sx-handle").addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") panelLater(true, 120); });
+  $("sx-edge").addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") panelLater(true, 120); });
+  $("sx-side-panel").addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse" && panelTimer) { clearTimeout(panelTimer); panelTimer = null; } });
+  $("sx-side-panel").addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") panelLater(false, 260); });
+  $("sx-spanel-scrim").addEventListener("click", function () { panel(false); });
+  $("sx-spanel-close").addEventListener("click", function () { panel(false); $("sx-handle").focus(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && $("sx-side-panel").dataset.open === "true") panel(false);
+    if ((e.ctrlKey || e.metaKey) && e.key === ".") { e.preventDefault(); if (!$("dock").hidden) panel($("sx-side-panel").dataset.open !== "true"); }
+  });
+  function prowIcon(btn, on) {
+    var i = btn.querySelector(".sx-prow-i");
+    i.innerHTML = (window.MED_ICONS || {})[btn.dataset.icon + (on ? "-bold" : "-regular")] || "";
+    var svg = i.querySelector("svg"); if (svg) { svg.setAttribute("width", "19"); svg.setAttribute("height", "19"); }
+  }
+  function dockIcon(btn, on) { btn.innerHTML = (window.MED_ICONS || {})[btn.dataset.icon + (on ? "-fill" : "-light")] || ""; }
+  var AREAS = { "v-home": "d-today", "v-lab": "d-lab", "v-results": "d-lab", "v-pharmacy": "d-ph", "v-dispense": "d-ph", "v-imaging": "d-img", "v-study": "d-img", "v-blood": "d-bl", "v-tx": "d-bl", "v-theatre": "d-th", "v-case": "d-th", "v-icu": "d-wards", "v-icuf": "d-wards", "v-cash": "d-cash", "v-pay": "d-cash", "v-stores": "d-st", "v-issue": "d-st", "v-recv": "d-st" };
+  var DOCK = NAV.map(function (i) { return i.id; });
   function show(id) {
     views.forEach(function (v) { $(v).hidden = v !== id; });
-    // Signed-in screens get the dock, the person and the sign-out button; the sign-in screens do not.
+    // Signed-in screens get the dock and the settings menu; the sign-in screens do not.
     var inside = ["v-welcome", "v-signin", "v-phone", "v-code", "v-linkme", "v-pair", "v-names", "v-pin", "v-newpin"].indexOf(id) < 0;
     $("dock").hidden = !inside;
     $("me").hidden = !inside;
-    $("signout").hidden = !inside;
-    // The dock shows where the person is: the laboratory, the pharmacy, or the patients.
-    var here = AREAS[id] || (id === "v-vitals" && txCurrent ? "d-bl" : id === "v-vitals" && icuCurrent ? "d-icu" : "d-patients");
+    $("d-online").hidden = !inside;
+    $("sx-edge").hidden = !inside; $("sx-handle").hidden = !inside;
+    if (!inside) panel(false);
+    menu(false);
+    // The dock shows where the person is, as on the website: the current section's icon is filled and has a dot.
+    var here = AREAS[id] || (id === "v-vitals" && txCurrent ? "d-bl" : id === "v-vitals" && icuCurrent ? "d-wards" : "d-patients");
     DOCK.forEach(function (d) {
       var on = d === here;
       if (on) $(d).setAttribute("aria-current", "page"); else $(d).removeAttribute("aria-current");
+      if ($(d).classList.contains("sx-prow")) { prowIcon($(d), on); return; }
+      if (!$(d).classList.contains("sx-dock-i")) return;
+      dockIcon($(d), on);
       $(d).nextElementSibling.toggleAttribute("data-on", on);
     });
     window.scrollTo(0, 0);
   }
+  // The settings menu in the top bar, as on the website: opens under the avatar, Escape or a click outside closes it.
+  function menu(open) {
+    var m = $("sx-settings-menu");
+    m.dataset.open = open ? "true" : "false";
+    m.toggleAttribute("inert", !open);
+    $("settings-btn").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  $("settings-btn").addEventListener("click", function (e) { e.stopPropagation(); menu($("sx-settings-menu").dataset.open !== "true"); });
+  document.addEventListener("click", function (e) { if (!$("me").contains(e.target)) menu(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") menu(false); });
   var ICONS = window.MED_ICONS || {};
   function paintIcons(root) { Array.prototype.forEach.call((root || document).querySelectorAll("[data-icon]"), function (e) { if (!e.firstChild && ICONS[e.dataset.icon]) e.innerHTML = ICONS[e.dataset.icon]; }); }
   function initials(name) { return (name || "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join(""); }
   paintIcons();
-  $("signout").innerHTML = ICONS.signout || "";
   function busy(form, on) { Array.prototype.forEach.call(form.querySelectorAll("button, input, select, textarea"), function (x) { x.disabled = on; }); }
 
   function showNet() {
@@ -105,7 +225,7 @@
     if (!s.person) { $("open-site").hidden = true; welcome(s); return; }
     if (s.person && s.mustChangePin) { show("v-newpin"); $("pin1").focus(); return; }
     $("open-site").hidden = !(s.person && !s.offline && !s.mustChangePin);
-    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; $("me-name").textContent = s.person; $("me-av").textContent = initials(s.person); $("offline-note").hidden = !s.offline; show("v-home"); loadQueue(); loadPatients(true); return; }
+    if (s.person) { $("hello").textContent = "مرحبًا " + s.person; $("me-name").textContent = s.person; $("me-av").textContent = initials(s.person); $("offline-note").hidden = !s.offline; lastStatus = s; if (window.MED.pages) window.MED.pages.showToday(); else show("v-home"); loadQueue(); loadPatients(true); loadNav(); return; }
     loadNames();
   }
 
@@ -122,8 +242,6 @@
   function afterStart(v) {
     if (v.step === "in") {
       $("si-pass").value = ""; say(""); render(v.status);
-      // Signed in with the internet: the website itself opens in this window (the downtime copy keeps downloading meanwhile).
-      if (v.status && v.status.person && !v.status.offline && !v.status.mustChangePin) setTimeout(openSite, 1200);
       return;
     }
     if (v.step === "challenge") { $("code-lead").textContent = "اكتب الرمز من 6 أرقام الظاهر في تطبيق المصادقة على جوالك."; $("mfa").value = ""; show("v-code"); $("mfa").focus(); return; }
@@ -254,7 +372,7 @@
   }, 10000);
 
   // ---------------------------------------------------------------- patients (the downtime copy kept on this computer)
-  var snap = null, current = null, arrived = {}, doneHere = {};
+  var snap = null, current = null, arrived = {}, doneHere = {}, lastStatus = null;
   var SEVERITY = { severe: "شديدة", moderate: "متوسطة", mild: "خفيفة" };
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -309,14 +427,20 @@
     snap = r && r.snapshot;
     mergeLocal();
     $("p-new").hidden = !regBranches().length;
-    $("d-lab-li").hidden = !samples().length && !((snap && snap.branches) || []).some(function (b) { return b.lab && (b.canWrite || {}).results; });
-    $("d-icu-li").hidden = !((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return b.icu && b.icu.length && (w.icu || w.vitals); });
-    $("d-th-li").hidden = !((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return b.theatre && (w.theatre || w.anaesthesia); });
-    $("d-bl-li").hidden = !((snap && snap.branches) || []).some(function (b) { return b.transfusions && (b.canWrite || {}).blood; });
-    $("d-img-li").hidden = !((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return b.imaging && (w.imaging || w.report); });
-    $("d-ph-li").hidden = !((snap && snap.branches) || []).some(function (b) { return b.pharmacy && (b.canWrite || {}).dispense; });
-    $("d-cash-li").hidden = !((snap && snap.branches) || []).some(function (b) { return b.invoices && (b.canWrite || {}).pay; });
-    $("d-st-li").hidden = !((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.stores && b.stores.length && w.stock) || (b.supplies && b.supplies.length && w.receive); });
+    dockShow("d-lab", samples().length || ((snap && snap.branches) || []).some(function (b) { return b.lab && (b.canWrite || {}).results; }));
+    dockShow("d-appt", ((snap && snap.branches) || []).some(function (b) { return (b.appointments || []).length && ((b.canWrite || {}).checkIn || (b.canWrite || {}).appts); }));
+    dockShow("d-visits", rows().some(function (r) { return r.encounterId; }));
+    dockShow("d-nurse", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.inpatients || []).length && (w.vitals || w.doses || w.care); }));
+    dockShow("d-ews", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.ews || []).length && (w.vitals || w.ews); }));
+    dockShow("d-wards", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.icu && b.icu.length && (w.icu || w.vitals)) || ((b.inpatients || []).length && (w.beds || w.discharge || w.vitals)); }));
+    dockShow("d-er", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.emergency || []).length && (w.triage || w.edCare || w.vitals); }));
+    dockShow("d-an", ((snap && snap.branches) || []).some(function (b) { return b.theatre && (b.canWrite || {}).anaesthesia; }));
+    dockShow("d-th", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return b.theatre && (w.theatre || w.anaesthesia); }));
+    dockShow("d-bl", ((snap && snap.branches) || []).some(function (b) { return b.transfusions && (b.canWrite || {}).blood; }));
+    dockShow("d-img", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return b.imaging && (w.imaging || w.report); }));
+    dockShow("d-ph", ((snap && snap.branches) || []).some(function (b) { return b.pharmacy && (b.canWrite || {}).dispense; }));
+    dockShow("d-cash", ((snap && snap.branches) || []).some(function (b) { return b.invoices && (b.canWrite || {}).pay; }));
+    dockShow("d-st", ((snap && snap.branches) || []).some(function (b) { var w = b.canWrite || {}; return (b.stores && b.stores.length && w.stock) || (b.supplies && b.supplies.length && w.receive); }));
     var list = $("p-list");
     list.textContent = "";
     if (!snap) { $("p-note").textContent = ""; list.appendChild(el("p", "sx-empty", "لا توجد قائمة مرضى محفوظة على هذا الكمبيوتر بعد. تُنزَّل عند توفر الاتصال.")); return; }
@@ -337,35 +461,42 @@
       if (row.level) { var lb = el("span", "sx-badge lvl", "مستوى " + row.level); lb.dataset.level = String(row.level); who.insertBefore(lb, who.firstChild.nextSibling); }
       li.appendChild(who);
       var acts = el("div", "sx-li-acts");
-      if (row.can && row.encounterId) acts.appendChild(action("علامات حيوية", function () { openVitals(row, p); }, "vitals"));
-      var alerts = row.ews && row.encounterId ? openAlerts(row.encounterId) : [];
-      if (alerts.length) acts.appendChild(action("الإنذار", function () { openAck(row, p, alerts[0]); }, "alert"));
-      if (row.doses && row.encounterId && medsOf(p).length) acts.appendChild(action("جرعة", function () { openDose(row, p); }, "dose"));
-      if (row.notes && row.encounterId) acts.appendChild(action("ملاحظة", function () { openNote(row, p); }, "note"));
-      if (row.collect && toCollect(p).length) acts.appendChild(action("عينات (" + toCollect(p).length + ")", function () { showCollect(row, p); }, "lab"));
-      if (row.encounterId && ((row.orders && snap.catalog) || (row.cancel && activeOrders(p, row).length))) acts.appendChild(action("طلب", function () { openOrder(row, p); }, "order"));
-      if (row.triage && row.ed) acts.appendChild(action("فرز", function () { openTriage(row, p); }, "triage"));
-      if (row.births && row.encounterId && p.sex === "female") acts.appendChild(action("ولادة", function () { openBirth(row, p); }, "birth"));
-      if (row.care && row.encounterId) acts.appendChild(action("سوائل", function () { openFluid(row, p); }, "fluid"));
-      if (row.care && row.encounterId) acts.appendChild(action("تقييم", function () { openAssess(row, p); }, "assess"));
-      if (row.care && row.tasks && row.tasks.length) acts.appendChild(action("المهام (" + openTasks(row).length + ")", function () { showTasks(row, p); }, "tasks"));
-      var fromPeers = peersOf(row, p);
-      if (fromPeers.length) acts.appendChild(action("من أجهزة أخرى (" + fromPeers.length + ")", function () { showPeers(row, p); }, "hub"));
-      if (row.edCare && row.ed && row.ed.level && !row.ed.seen) acts.appendChild(action("بدء الرعاية", function () { openWard(row, p, "care"); }, "bed"));
-      if (row.edCare && row.ed && row.ed.seen) acts.appendChild(action("قرار", function () { openWard(row, p, "decision"); }));
-      if (row.bedsRight && row.inp && row.encounterId && freeBedsOf(row).some(function (x) { return !goneHere[x.id]; })) acts.appendChild(action(row.bed ? "نقل سرير" : "سرير", function () { openWard(row, p, "bed"); }, "bed"));
-      if (row.dischargeRight && row.inp && row.encounterId) acts.appendChild(action("خروج", function () { openWard(row, p, "discharge"); }));
-      if (row.appts && row.appointmentId && !arrived[row.appointmentId]) {
-        if (row.startsAt && new Date(row.startsAt) < new Date()) acts.appendChild(action("غياب", function () { noShow(row); }));
-        acts.appendChild(action("إلغاء", function () { openWard(row, p, "cancel"); }));
-      }
-      if (row.checkIn && row.appointmentId) {
-        acts.appendChild(action("تسجيل وصول", function () { checkIn(row, "normal"); }, "checkin"));
-        acts.appendChild(action("وصول عاجل", function () { checkIn(row, "urgent"); }));
-      }
+      actsOf(row, p).forEach(function (b) { acts.appendChild(b); });
       li.appendChild(acts);
       ul.appendChild(li);
     });
+  }
+
+  // The steps the person may record for one row of the worklist (also offered on the website-like screens, pages.js).
+  function actsOf(row, p) {
+    var acts = { appendChild: function (b) { this.list.push(b); }, list: [] };
+    if (row.can && row.encounterId) acts.appendChild(action("علامات حيوية", function () { openVitals(row, p); }, "vitals"));
+    var alerts = row.ews && row.encounterId ? openAlerts(row.encounterId) : [];
+    if (alerts.length) acts.appendChild(action("الإنذار", function () { openAck(row, p, alerts[0]); }, "alert"));
+    if (row.doses && row.encounterId && medsOf(p).length) acts.appendChild(action("جرعة", function () { openDose(row, p); }, "dose"));
+    if (row.notes && row.encounterId) acts.appendChild(action("ملاحظة", function () { openNote(row, p); }, "note"));
+    if (row.collect && toCollect(p).length) acts.appendChild(action("عينات (" + toCollect(p).length + ")", function () { showCollect(row, p); }, "lab"));
+    if (row.encounterId && ((row.orders && snap.catalog) || (row.cancel && activeOrders(p, row).length))) acts.appendChild(action("طلب", function () { openOrder(row, p); }, "order"));
+    if (row.triage && row.ed) acts.appendChild(action("فرز", function () { openTriage(row, p); }, "triage"));
+    if (row.births && row.encounterId && p.sex === "female") acts.appendChild(action("ولادة", function () { openBirth(row, p); }, "birth"));
+    if (row.care && row.encounterId) acts.appendChild(action("سوائل", function () { openFluid(row, p); }, "fluid"));
+    if (row.care && row.encounterId) acts.appendChild(action("تقييم", function () { openAssess(row, p); }, "assess"));
+    if (row.care && row.tasks && row.tasks.length) acts.appendChild(action("المهام (" + openTasks(row).length + ")", function () { showTasks(row, p); }, "tasks"));
+    var fromPeers = peersOf(row, p);
+    if (fromPeers.length) acts.appendChild(action("من أجهزة أخرى (" + fromPeers.length + ")", function () { showPeers(row, p); }, "hub"));
+    if (row.edCare && row.ed && row.ed.level && !row.ed.seen) acts.appendChild(action("بدء الرعاية", function () { openWard(row, p, "care"); }, "bed"));
+    if (row.edCare && row.ed && row.ed.seen) acts.appendChild(action("قرار", function () { openWard(row, p, "decision"); }));
+    if (row.bedsRight && row.inp && row.encounterId && freeBedsOf(row).some(function (x) { return !goneHere[x.id]; })) acts.appendChild(action(row.bed ? "نقل سرير" : "سرير", function () { openWard(row, p, "bed"); }, "bed"));
+    if (row.dischargeRight && row.inp && row.encounterId) acts.appendChild(action("خروج", function () { openWard(row, p, "discharge"); }));
+    if (row.appts && row.appointmentId && !arrived[row.appointmentId]) {
+      if (row.startsAt && new Date(row.startsAt) < new Date()) acts.appendChild(action("غياب", function () { noShow(row); }));
+      acts.appendChild(action("إلغاء", function () { openWard(row, p, "cancel"); }));
+    }
+    if (row.checkIn && row.appointmentId) {
+      acts.appendChild(action("تسجيل وصول", function () { checkIn(row, "normal"); }, "checkin"));
+      acts.appendChild(action("وصول عاجل", function () { checkIn(row, "urgent"); }));
+    }
+    return acts.list;
   }
 
   function action(label, fn, icon) {
@@ -407,10 +538,13 @@
     sel.focus();
   }
 
+  // A step opened from one of the website-like screens (pages.js) goes back to that screen when saved or left.
+  var returnTo = null;
+  function home() { if (returnTo) returnTo(); else show("v-home"); }
   function saved() {
     say("✓ حُفظت على هذا الكمبيوتر، وتُرسل للمستشفى عند توفر الاتصال.");
     current = null;
-    show("v-home");
+    home();
     loadQueue();
     call("sync_now").then(showQueue).catch(function () {});
   }
@@ -455,7 +589,7 @@
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("nt-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("nt-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- fluids (intake and output)
   var FLUID_KINDS = {
@@ -496,7 +630,7 @@
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("fl-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("fl-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- laboratory: samples to take (per patient) and results (per branch)
   var PRIORITY = { stat: "فوري", urgent: "عاجل", routine: "عادي" };
@@ -533,9 +667,11 @@
       })
       .catch(function (e) { btn.disabled = false; say(words(e)); if (e && e.code === "ended") call("status").then(render); });
   }
-  $("cl-back").addEventListener("click", function () { current = null; say(""); call("patients").then(showPatients).catch(function () {}); show("v-home"); });
+  $("cl-back").addEventListener("click", function () { current = null; say(""); call("patients").then(showPatients).catch(function () {}); home(); });
 
   var STATUS = { collected: "جُمعت", in_analysis: "قيد التحليل", resulted: "فيها نتائج" };
+  // The website-like screens (pages-diag.js) replace the older lists; the forms they lead to come back to them.
+  function newPage(k) { var p = window.MED && window.MED.pages && window.MED.pages.diag; if (p && p[k]) { p[k](); return true; } return false; }
   function samples() {
     var out = [];
     ((snap && snap.branches) || []).forEach(function (b) {
@@ -545,6 +681,7 @@
     return out;
   }
   function showLab() {
+    if (newPage("lab")) return;
     var ul = $("lb-list");
     ul.textContent = "";
     var all = samples();
@@ -653,6 +790,7 @@
     });
   }
   function showPharmacy() {
+    if (newPage("pharmacy")) return;
     var ul = $("ph-list");
     ul.textContent = "";
     var all = rxQueue();
@@ -670,22 +808,27 @@
       if (al) { var ab = el("span", "sx-badge", al); ab.dataset.tone = "crit"; main.appendChild(ab); }
       li.appendChild(main);
       var acts = el("div", "sx-li-acts");
-      if (doneHere[r.orderId]) { var d = el("span", "sx-badge", "صُرفت هنا"); d.dataset.tone = "ok"; acts.appendChild(d); }
-      else if (r.controlled) { var c = el("span", "sx-badge", "مراقب · يُصرف على الموقع بحضور شاهد"); c.dataset.tone = "warn"; acts.appendChild(c); }
-      else acts.appendChild(action("صرف", function () { openDispense(x, p); }, "pharmacy"));
+      rxActs(x, p).forEach(function (a) { acts.appendChild(a); });
       li.appendChild(acts);
       ul.appendChild(li);
     });
     say("");
     show("v-pharmacy");
   }
+  function rxActs(x, p) {
+    var r = x.r;
+    if (doneHere[r.orderId]) { var d = el("span", "sx-badge", "صُرفت هنا"); d.dataset.tone = "ok"; return [d]; }
+    if (r.controlled) { var c = el("span", "sx-badge", "مراقب · يُصرف على الموقع بحضور شاهد"); c.dataset.tone = "warn"; return [c]; }
+    return [action("صرف", function () { openDispense(x, p); }, "pharmacy")];
+  }
   var rxCurrent = null;
-  function stat(t, v, tone) {
+  function stat(t, v, tone, sub) {
     var d = el("div", "sx-panel sx-stat");
     d.appendChild(el("span", "sx-stat-t", t));
     var n = el("span", "sx-stat-v", String(v));
     if (tone) n.style.color = "var(--sx-" + tone + "-fg)";
     d.appendChild(n);
+    if (sub) d.appendChild(el("span", "sx-stat-s", sub));
     return d;
   }
   function openDispense(x, p) {
@@ -746,6 +889,7 @@
     return out;
   }
   function showImaging() {
+    if (newPage("imaging")) return;
     var ul = $("im-list");
     ul.textContent = "";
     var all = studies();
@@ -764,16 +908,21 @@
       if (al) { var ab = el("span", "sx-badge", al); ab.dataset.tone = "crit"; main.appendChild(ab); }
       li.appendChild(main);
       var acts = el("div", "sx-li-acts");
-      if (!done && x.perform && s.status !== "awaiting_report") {
-        acts.appendChild(action("تم التصوير", function () { openStudy(x, p, "done"); }, "imaging"));
-        acts.appendChild(action("لم يُجرَ", function () { openStudy(x, p, "nd"); }));
-      }
-      if (x.report && s.status === "awaiting_report" && s.studyId && !doneHere[s.studyId]) acts.appendChild(action("مسودة تقرير", function () { openStudy(x, p, "rep"); }, "note"));
+      imgActs(x, p).forEach(function (a) { acts.appendChild(a); });
       li.appendChild(acts);
       ul.appendChild(li);
     });
     say("");
     show("v-imaging");
+  }
+  function imgActs(x, p) {
+    var s = x.s, done = doneHere[s.orderId] || (s.studyId && doneHere[s.studyId]), out = [];
+    if (!done && x.perform && s.status !== "awaiting_report") {
+      out.push(action("تم التصوير", function () { openStudy(x, p, "done"); }, "imaging"));
+      out.push(action("لم يُجرَ", function () { openStudy(x, p, "nd"); }));
+    }
+    if (x.report && s.status === "awaiting_report" && s.studyId && !doneHere[s.studyId]) out.push(action("مسودة تقرير", function () { openStudy(x, p, "rep"); }, "note"));
+    return out;
   }
   var studyCurrent = null;
   function openStudy(x, p, mode) {
@@ -846,6 +995,7 @@
   function ltr(x) { return "\u2066" + x + "\u2069"; }
   function unitLine(t) { return "وحدة " + ltr(t.unitNumber) + " · " + (PRODUCT[t.product] || t.product) + " · " + ltr(t.group); }
   function showBlood() {
+    if (newPage("blood")) return;
     var ul = $("bl-list");
     ul.textContent = "";
     var all = txList();
@@ -862,18 +1012,23 @@
       if (al) { var ab = el("span", "sx-badge", al); ab.dataset.tone = "crit"; main.appendChild(ab); }
       li.appendChild(main);
       var acts = el("div", "sx-li-acts");
-      if (st === "running" || st === "completed" || st === "stopped") {
-        acts.appendChild(action("علامات", function () { openTxVitals(x, p); }, "vitals"));
-        if (st === "running") acts.appendChild(action("إنهاء", function () { openTx(x, p, "end"); }));
-        acts.appendChild(action("تفاعل", function () { openTx(x, p, "reaction"); }));
-      } else {
-        var b = el("span", "sx-badge", "البدء بفحص شخصين: على الموقع أو بالنموذج الورقي"); b.dataset.tone = "warn"; acts.appendChild(b);
-      }
+      txActs(x, p).forEach(function (a) { acts.appendChild(a); });
       li.appendChild(acts);
       ul.appendChild(li);
     });
     say("");
     show("v-blood");
+  }
+  function txActs(x, p) {
+    var st = txState(x.t), out = [];
+    if (st === "running" || st === "completed" || st === "stopped") {
+      out.push(action("علامات", function () { openTxVitals(x, p); }, "vitals"));
+      if (st === "running") out.push(action("إنهاء", function () { openTx(x, p, "end"); }));
+      out.push(action("تفاعل", function () { openTx(x, p, "reaction"); }));
+    } else {
+      var b = el("span", "sx-badge", "البدء بفحص شخصين: على الموقع أو بالنموذج الورقي"); b.dataset.tone = "warn"; out.push(b);
+    }
+    return out;
   }
   function txHeader(prefix, x, p) {
     $(prefix + "-who").textContent = p.name || "—";
@@ -980,7 +1135,7 @@
     $("wd-bed-l").hidden = !(m === "bed" || (m === "decision" && $("wd-outcome").value === "admitted"));
   }
   $("wd-outcome").addEventListener("change", paintWard);
-  $("wd-back").addEventListener("click", function () { wardCurrent = null; say(""); show("v-home"); });
+  $("wd-back").addEventListener("click", function () { wardCurrent = null; say(""); home(); });
   $("f-ward").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (!wardCurrent) return;
@@ -1061,7 +1216,7 @@
   $("np-ed").addEventListener("change", paintNewPatient);
   $("np-branch").addEventListener("change", paintNewPatient);
   $("p-new").addEventListener("click", openNewPatient);
-  $("np-back").addEventListener("click", function () { say(""); show("v-home"); });
+  $("np-back").addEventListener("click", function () { say(""); home(); });
   $("f-newp").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var unid = $("np-unid").checked, g = $("np-given").value.trim(), f = $("np-family").value.trim(), sx = $("np-sex").value;
@@ -1119,7 +1274,7 @@
   }
   function paintBirth() { Array.prototype.forEach.call(document.querySelectorAll(".bi-apgar"), function (e) { e.hidden = $("bi-outcome").value === "stillbirth"; }); }
   $("bi-outcome").addEventListener("change", paintBirth);
-  $("bi-back").addEventListener("click", function () { birthCurrent = null; say(""); show("v-home"); });
+  $("bi-back").addEventListener("click", function () { birthCurrent = null; say(""); home(); });
   $("f-birth").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (!birthCurrent) return;
@@ -1242,7 +1397,7 @@
       .catch(function (e) { $("ak-err").textContent = words(e); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("ak-back").addEventListener("click", function () { ackCurrent = null; say(""); show("v-home"); });
+  $("ak-back").addEventListener("click", function () { ackCurrent = null; say(""); home(); });
 
   // intensive care
   var VENT_MODE = { room_air: "هواء الغرفة", nasal_cannula: "قنية أنفية", face_mask: "قناع", hfnc: "تدفق عالٍ HFNC", niv_cpap: "CPAP", niv_bipap: "BiPAP",
@@ -1340,7 +1495,7 @@
       .then(function () {
         if (kind === "icu_vent") ventHere[id] = { mode: payload.mode, airway: payload.airway, fio2: payload.fio2 || null, peep: payload.peep != null ? payload.peep : null, at: now };
         else handHere[id] = { writtenAt: now, accepted: false };
-        showIcu();
+        if (returnTo) returnTo(); else showIcu();
         say("✓ حُفظ على هذا الكمبيوتر، ويُرسل للمستشفى عند توفر الاتصال.");
         loadQueue();
         call("sync_now").then(showQueue).catch(function () {});
@@ -1348,8 +1503,8 @@
       .catch(function (e) { $("if-err").textContent = words(e); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("if-back").addEventListener("click", function () { say(""); showIcu(); });
-  $("d-icu").addEventListener("click", showIcu);
+  $("if-back").addEventListener("click", function () { say(""); if (returnTo) returnTo(); else showIcu(); });
+  $("d-wards").addEventListener("click", function () { if (window.MED.pages && window.MED.pages.showWards) window.MED.pages.showWards(); else showIcu(); });
 
   // ---------------------------------------------------------------- theatre and anaesthesia (per branch)
   var CASE_STATUS = { scheduled: "مجدولة", in_room: "في الغرفة", started: "بدأت", ended: "انتهت الجراحة", recovery: "في الإفاقة", done: "انتهت" };
@@ -1560,7 +1715,7 @@
       .then(function () {
         if (after) after();
         caseCurrent = null;
-        showTheatre();
+        if (returnTo) returnTo(); else showTheatre();
         say("✓ حُفظ على هذا الكمبيوتر، ويُرسل للمستشفى عند توفر الاتصال.");
         loadQueue();
         call("sync_now").then(showQueue).catch(function () {});
@@ -1568,8 +1723,8 @@
       .catch(function (e) { $("cs-err").textContent = words(e); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("cs-back").addEventListener("click", function () { caseCurrent = null; say(""); showTheatre(); });
-  $("d-th").addEventListener("click", showTheatre);
+  $("cs-back").addEventListener("click", function () { caseCurrent = null; say(""); if (returnTo) returnTo(); else showTheatre(); });
+  $("d-th").addEventListener("click", function () { if (window.MED.pages && window.MED.pages.showTheatre) window.MED.pages.showTheatre(); else showTheatre(); });
 
   // ---------------------------------------------------------------- orders written offline (the hospital checks them again on sending)
   var KINDS_AR = [["rx", "دواء"], ["lab", "تحليل"], ["imaging", "أشعة"], ["procedure", "إجراء"], ["referral", "إحالة"]];
@@ -1700,7 +1855,7 @@
       .finally(function () { busy(form, false); });
   });
   $("st-cancel").addEventListener("click", function () { stopping = null; $("f-stop").hidden = true; });
-  $("or-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("or-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- emergency triage (five levels)
   var LEVELS = [[1, "إنعاش"], [2, "طارئ جدًا"], [3, "عاجل"], [4, "أقل عجلة"], [5, "غير عاجل"]];   // the website's words
@@ -1743,7 +1898,7 @@
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("tr-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("tr-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- nursing assessments (the same items and scores as the website)
   var ASSESS = {
@@ -1822,7 +1977,7 @@
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("as-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("as-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- care tasks (from the copy; done ones are remembered here)
   function openTasks(row) { return (row.tasks || []).filter(function (t) { return !doneHere[t.id]; }); }
@@ -1858,7 +2013,7 @@
       })
       .catch(function (e) { btn.disabled = false; say(words(e)); if (e && e.code === "ended") call("status").then(render); });
   }
-  $("tk-back").addEventListener("click", function () { current = null; say(""); call("patients").then(showPatients).catch(function () {}); show("v-home"); });
+  $("tk-back").addEventListener("click", function () { current = null; say(""); call("patients").then(showPatients).catch(function () {}); home(); });
 
   // Check-in of a booked visit. Recorded once per tap; the hospital answers "already checked in" for a second one.
   function checkIn(row, priority) {
@@ -1873,7 +2028,7 @@
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); });
   }
 
-  $("ds-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("ds-back").addEventListener("click", function () { current = null; say(""); home(); });
 
   // ---------------------------------------------------------------- other computers on the hospital network (phase 4)
   // While the internet is down, computers of the same hospital read each other's records over the hospital's own network. They are
@@ -1889,6 +2044,7 @@
     ed_decision: "قرار طوارئ", discharge: "خروج", appt_no_show: "غياب عن موعد", appt_cancel: "إلغاء موعد", payment: "دفعة", stock_issue: "صرف مخزون", po_receive: "استلام توريد" };
   var PEER_FIELD = { systolic: "الانقباضي", diastolic: "الانبساطي", pulse: "النبض", resp_rate: "التنفس", temp_c: "الحرارة", spo2: "الأكسجين", pain: "الألم",
     note: "ملاحظة", outcome: "النتيجة", dose: "الجرعة", text: "النص", volume_ml: "الحجم (مل)", level: "المستوى", complaint: "الشكوى", amount: "المبلغ" };
+  var PEER_VALUE = { given: "أُعطيت", held: "أُجّلت", refused: "رفضها المريض", unavailable: "غير متوفر", cash: "نقدًا", card: "بطاقة", transfer: "تحويل" };
   function subjectsOf(row, p) {
     var set = {};
     [row.patientId, row.encounterId, row.appointmentId].forEach(function (x) { if (x) set[x] = true; });
@@ -1900,7 +2056,7 @@
   function peerSummary(payload) {
     if (!payload || typeof payload !== "object") return "";
     return Object.keys(payload).filter(function (k) { var v = payload[k]; return v !== null && v !== "" && (typeof v === "string" || typeof v === "number" || typeof v === "boolean"); })
-      .slice(0, 8).map(function (k) { var v = payload[k]; return (PEER_FIELD[k] || k) + ": " + (v === true ? "نعم" : v === false ? "لا" : String(v).slice(0, 120)); }).join(" · ");
+      .slice(0, 8).map(function (k) { var v = payload[k]; return (PEER_FIELD[k] || k) + ": " + (v === true ? "نعم" : v === false ? "لا" : PEER_VALUE[v] || String(v).slice(0, 120)); }).join(" · ");
   }
   function showPeers(row, p) {
     current = row;
@@ -1923,7 +2079,7 @@
     say("");
     show("v-peers");
   }
-  $("pr-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("pr-back").addEventListener("click", function () { current = null; say(""); home(); });
   function loadPeers() {
     call("lan_status").then(function (s) {
       var note = !s || !s.active ? "" : s.nearby ? " شبكة المستشفى: " + s.nearby + (s.nearby === 1 ? " جهاز قريب." : " أجهزة قريبة.") : "";
@@ -1996,14 +2152,14 @@
     call("record_event", ew ? { kind: "ews_obs", subject: enc, payload: ew.payload } : { kind: "vitals", subject: enc, payload: { values: c.values } })
       .then(function () {
         if (ew) ewsLocal[enc] = { score: ew.n.score, band: ew.n.band, takenAt: new Date().toISOString() };
-        if (back) { current = null; showIcu(); say("✓ حُفظت على هذا الكمبيوتر، وتُرسل للمستشفى عند توفر الاتصال."); loadQueue(); call("sync_now").then(showQueue).catch(function () {}); }
+        if (back) { current = null; if (returnTo) returnTo(); else showIcu(); say("✓ حُفظت على هذا الكمبيوتر، وتُرسل للمستشفى عند توفر الاتصال."); loadQueue(); call("sync_now").then(showQueue).catch(function () {}); }
         else { saved(); loadPatients(false); }
         if (ew && ew.n.band !== "low") say("✓ حُفظت. " + ltr("NEWS2 = " + ew.n.score) + " (" + EWS_BAND[ew.n.band] + "): " + EWS_HINT[ew.n.band]);
       })
       .catch(function (e) { say(words(e)); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
   });
-  $("vt-back").addEventListener("click", function () { current = null; say(""); if (txCurrent) { txCurrent = null; showBlood(); } else if (icuCurrent) showIcu(); else show("v-home"); });
+  $("vt-back").addEventListener("click", function () { current = null; say(""); if (txCurrent) { txCurrent = null; showBlood(); } else if (icuCurrent && !returnTo) showIcu(); else home(); });
   $("p-refresh").addEventListener("click", function () {
     var b = $("p-refresh");
     b.disabled = true;
@@ -2088,6 +2244,7 @@
   function money(n, cur) { return ltr(Number(n).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + cur); }
   function dueNow(x) { return Math.max(0, Math.round((x.due - (paidHere[x.id] || 0)) * 100) / 100); }
   function showCash() {
+    if (newPage("cash")) return;
     payCurrent = null;
     var ul = $("cash-list"), any = false;
     ul.textContent = "";
@@ -2156,6 +2313,7 @@
   function unitOf(u) { return FORM_UNIT[u] || u; }
   function onHandNow(st, it) { return Math.max(0, it.onHand - (takenHere[st.id + "/" + it.id] || 0)); }
   function showStores() {
+    if (newPage("stores")) return;
     issueCurrent = null; recvCurrent = null;
     var pl = $("po-list"), sl = $("store-list"), anyPo = false;
     pl.textContent = ""; sl.textContent = "";
@@ -2382,15 +2540,91 @@
   }
   $("d-rep").addEventListener("click", showReports);
 
-  $("d-patients").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  $("d-patients").addEventListener("click", function () { current = null; say(""); if (window.MED.pages) window.MED.pages.showRegistry(); else show("v-home"); });
+  $("d-today").addEventListener("click", function () { current = null; say(""); if (window.MED.pages) window.MED.pages.showToday(); else show("v-home"); });
   $("d-send").addEventListener("click", function () { $("sync").click(); });
   $("d-refresh").addEventListener("click", function () { $("p-refresh").click(); });
   $("signout").addEventListener("click", function () { call("sign_out").then(function (s) { say(""); render(s); }); });
 
+  // Which dock buttons show: the sections the website shows this person (asked from the hospital when online), and offline the
+  // sections the copy on this computer can work with.
+  var navKeys = [], dockCopy = {};
+  function dockShow(id, fromCopy) {
+    dockCopy[id] = !!fromCopy;
+    var item = NAV.filter(function (i) { return i.id === id; })[0];
+    $(id + "-li").hidden = !(dockCopy[id] || (item && (navKeys.indexOf(item.key) >= 0 || (item.key === "*" && navKeys.length > 0))));
+    panelGroups();
+  }
+  function loadNav() {
+    call("online_read", { section: "nav", query: {}, full: false }).then(function (r) {
+      navKeys = (r && r.keys) || [];
+      NAV.forEach(function (i) { if (i.id !== "d-today" && i.id !== "d-patients") dockShow(i.id, dockCopy[i.id]); });
+    }).catch(function () {});
+  }
+  function wrapBack(list, back) { list.forEach(function (b) { b.addEventListener("click", function () { returnTo = back || null; }); }); return list; }
+  document.getElementById("dock-list").addEventListener("click", function () { returnTo = null; }, true);
+
   // The online sections (online.js) use the same helpers and the same dock; they add their own screens here.
   window.MED = {
     call: call, show: show, say: say, el: el, words: words, busy: busy, action: action, stat: stat, ltr: ltr, clock: clock, paintIcons: paintIcons, icons: ICONS,
-    render: render,
+    render: render, worklist: function () { returnTo = null; current = null; say(""); show("v-home"); }, snapshot: function () { return snap; }, status: function () { return lastStatus; },
+    // The website-like screens (pages.js) offer the same steps as the worklist for the patient, case or ICU stay they show.
+    // `back` is where saving or leaving the step returns to.
+    actsFor: function (encounterId, back) {
+      if (!snap || !encounterId) return [];
+      var row = rows().filter(function (r) { return r.encounterId === encounterId; })[0];
+      return row ? wrapBack(actsOf(row, (snap.patients || {})[row.patientId] || {}), back) : [];
+    },
+    apptActs: function (appointmentId, back) {
+      if (!snap || !appointmentId) return [];
+      var row = rows().filter(function (r) { return r.appointmentId === appointmentId; })[0];
+      return row ? wrapBack(actsOf(row, (snap.patients || {})[row.patientId] || {}), back) : [];
+    },
+    caseActs: function (caseId, back) {
+      var x = caseList().filter(function (c) { return c.c.id === caseId; })[0];
+      if (!x) return [];
+      var p = (snap.patients || {})[x.c.patientId] || {};
+      return wrapBack(caseSteps(x).map(function (st) { return action(stepLabel(st), function () { openCase(x, p, st); }); }), back);
+    },
+    icuActs: function (encounterId, back) {
+      var s = icuList().filter(function (i) { return i.x.encounterId === encounterId; })[0];
+      if (!s) return [];
+      var x = s.x, p = (snap.patients || {})[x.patientId] || {}, out = [];
+      var row = { branch: s.branch, patientId: x.patientId, encounterId: x.encounterId, where: "العناية المركّزة · " + s.where, can: !!s.w.vitals, ews: !!s.w.ews };
+      if (row.can) out.push(action("علامات", function () { icuCurrent = s; openVitals(row, p); $("vt-back").lastChild.textContent = "العناية المركّزة"; }, "vitals"));
+      var al = openAlerts(x.encounterId);
+      if (row.ews && al.length) out.push(action("الإنذار", function () { openAck(row, p, al[0]); }, "alert"));
+      if (s.w.icu) { out.push(action("التهوية", function () { openIcuForm(s, p, "vent"); })); out.push(action("تسليم", function () { openIcuForm(s, p, "sbar"); })); }
+      return wrapBack(out, back);
+    },
+    icuList: function () { return snap ? icuList() : []; },
+    caseList: function () { return snap ? caseList() : []; },
+    rows: function () { return snap ? rows() : []; },
+    navKeys: function () { return navKeys; },
+    back: function (fn) { returnTo = fn || null; },
+    refreshCopy: function () { return call("refresh_patients").then(showPatients); },
+    // The diagnostics and supply screens (pages-diag.js) draw from the same lists and use the same steps as the app's own screens.
+    diag: {
+      samples: function () { return snap ? samples() : []; }, labDone: function (id) { return !!doneHere[id]; }, openResults: openResults, LAB_STATUS: STATUS,
+      rxQueue: function () { return snap ? rxQueue() : []; }, rxActs: rxActs, rxDone: function (id) { return !!doneHere[id]; },
+      studies: function () { return snap ? studies() : []; }, imgActs: imgActs, STUDY_STATUS: STUDY_STATUS, MODALITY: MODALITY, PRIORITY: PRIORITY,
+      txList: function () { return snap ? txList() : []; }, txActs: txActs, txState: txState, TX_STATUS: TX_STATUS, PRODUCT: PRODUCT,
+      onHand: function (st, it) { return onHandNow(st, it); }, unitOf: function (u) { return unitOf(u); }, received: function (l) { return l.received + (gotHere[l.id] || 0); },
+      openIssue: function (b, st, it) { openIssue(b, st, it); }, openRecv: function (b, o) { openRecv(b, o); }, allergy: allergyText,
+      cashList: function () {
+        var out = [];
+        ((snap && snap.branches) || []).forEach(function (b) {
+          if (!b.invoices || !(b.canWrite || {}).pay) return;
+          b.invoices.forEach(function (x) { var left = dueNow(x); if (left > 0 || paidHere[x.id]) out.push({ b: b, x: x, p: (snap.patients || {})[x.patientId] || {}, left: left }); });
+        });
+        return out;
+      },
+      openPay: function (b, x, p) { openPay(b, x, p); }, money: function (v, c) { return money(v, c); },
+      sig: function (r) { var b = el("span"); sigInto(b, r); return b.textContent; }
+    },
+    // The panel row an online section belongs to, so it is marked like the website's current page.
+    area: function (ids, dock) { ids.forEach(function (v) { AREAS[v] = dock; }); },
+    panel: panel,
     addViews: function (ids, dock) {
       ids.forEach(function (v) { views.push(v); if (dock) AREAS[v] = dock; });
       if (dock && DOCK.indexOf(dock) < 0) DOCK.push(dock);
@@ -2415,6 +2649,8 @@
   $("open-site").addEventListener("click", openSite);
   if (location.hash === "#offline") say("انقطع الاتصال بالمستشفى، فرجع التطبيق إلى شاشات الطوارئ. ما تسجّله هنا يُحفظ ويُرسل عند عودة الاتصال.");
 
-  call("status").then(render).catch(function () { say(WORDS.failed); });
+  // Starts once every script of the page has run, so the screens added by the other files (pages.js…) are there.
+  function start() { call("status").then(render).catch(function () { say(WORDS.failed); }); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
   if (tauri.app && tauri.app.getVersion) tauri.app.getVersion().then(function (v) { $("ver").textContent = v; });
 })();

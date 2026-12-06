@@ -7,7 +7,7 @@
   if (!M) return;
   var $ = function (id) { return document.getElementById(id); };
   var el = M.el, ltr = M.ltr;
-  M.addViews(["v-online", "v-bill", "v-inv", "v-sec"], "d-online");
+  M.addViews(["v-online", "v-bill", "v-inv", "v-sec"], "p-more");
 
   // A section switched to the person's full account (useFull) reads and writes as that account: payroll approval, payment and rates.
   var FULL = {};
@@ -37,8 +37,8 @@
     box.hidden = items.length < 2;
   }
   // A figure tile; amounts get the smaller "money" size so long sums stay on one line.
-  function tile(t, v, tone) {
-    var d = M.stat(t, v, tone);
+  function tile(t, v, tone, sub) {
+    var d = M.stat(t, v, tone, sub);
     if (typeof v === "string" && /\d\.\d\d/.test(v)) d.classList.add("money");
     return d;
   }
@@ -81,11 +81,13 @@
 
   // ---------------------------------------------------------------- the hub
   var SECTIONS = [
-    { id: "billing", icon: "invoice", title: "الفوترة", sub: "لوحة المالية، الفواتير وإصدارها، الدفعات، والأسعار.", open: function () { openBilling("overview"); } },
-    { id: "claims", icon: "shield", title: "التأمين والمطالبات", sub: "مطالبات شركات التأمين وردودها ودفعاتها، وخطط التغطية.", open: function () { openBilling("claims"); } }
+    { id: "billing", icon: "invoice", title: "الفوترة", sub: "لوحة المالية، الفواتير وإصدارها، الدفعات، والأسعار.", open: function () { M.area(VIEWS, "d-cash"); openBilling("overview"); } },
+    { id: "claims", icon: "shield", title: "التأمين والمطالبات", sub: "مطالبات شركات التأمين وردودها ودفعاتها، وخطط التغطية.", open: function () { M.area(VIEWS, "d-cash"); openBilling("claims"); } }
   ];
   var HUB_HOOKS = [];
   function showHub() {
+    M.area(VIEWS, "p-more");
+    $("bl-back").hidden = $("sc-back").hidden = false;
     HUB_HOOKS.forEach(function (f) { f(); });
     var box = $("on-cards");
     box.textContent = "";
@@ -96,7 +98,7 @@
       b.appendChild(i);
       b.appendChild(el("span", "on-t", s.title));
       b.appendChild(el("span", "on-s", s.sub));
-      b.addEventListener("click", s.open);
+      b.addEventListener("click", function () { openById(s.id, true); });
       box.appendChild(b);
     });
     M.paintIcons(box);
@@ -104,7 +106,17 @@
     M.say("");
     M.show("v-online");
   }
-  $("d-online").addEventListener("click", showHub);
+  // The side panel row each section belongs to (the website's page for it); the rest sit under "أقسام أخرى".
+  var ROW = { lab: "p-labc", finance: "p-fin", payroll: "p-pay", roster: "p-ros", reports: "p-rep", audit: "p-aud", staff: "p-staff", subscription: "p-sub", billing: "d-cash", claims: "d-cash", inventory: "d-st", payables: "p-fin" };
+  var VIEWS = ["v-online", "v-bill", "v-inv", "v-sec"];
+  function openById(id, fromHub) {
+    var s = SECTIONS.filter(function (x) { return x.id === id; })[0];
+    if (!s) { showHub(); return; }
+    M.area(VIEWS, ROW[id] || "p-more");
+    s.open();
+    // Opened from the side panel, a section is a page of its own as on the website: no way back to the hub.
+    $("bl-back").hidden = $("sc-back").hidden = !fromHub && !!ROW[id];
+  }
 
   // A date as day / month / year fields (the app never uses the browser's date picker), defaulting to the hospital's today.
   function dateFields(label, iso) {
@@ -159,8 +171,9 @@
   var SEC = { load: null };
   M.online = {
     read: read, write: write, submit: submit, seg: seg, panel: panel, field: field, input: input, tile: tile, money: money, cents: cents, day: day,
-    newKey: newKey, useFull: useFull, form: form, select: select, formRow: formRow, quick: quick, stepForm: stepForm, splitRow: splitRow, problem: problem, showHub: showHub, dateFields: dateFields,
+    newKey: newKey, useFull: useFull, setFull: useFull, form: form, select: select, formRow: formRow, quick: quick, stepForm: stepForm, splitRow: splitRow, problem: problem, showHub: showHub, dateFields: dateFields,
     addSection: function (s) { SECTIONS.push(s); },
+    open: openById, hub: function () { showHub(); },
     onHub: function (f) { HUB_HOOKS.push(f); },
     /** Opens the generic section screen: titles, then `load` paints it (and is called again on "back" from inner steps). */
     openSection: function (eyebrow, title, lead, load) {
@@ -214,7 +227,7 @@
     tabs.push(["claims", "المطالبات"]);
     if (can["billing.insurance.manage"]) tabs.push(["plans", "خطط التأمين"]);
     seg($("bl-tabs"), tabs, B.v, function (v) { B.v = v; loadBilling(); });
-    $("bl-title").textContent = B.v === "claims" || B.v === "plans" ? "التأمين والمطالبات" : "الفوترة";
+    $("bl-title").textContent = B.v === "claims" || B.v === "plans" ? "التأمين والمطالبات" : "الفوترة والصندوق";
     var body = $("bl-body");
     body.textContent = "";
     if (!d.branch) { body.appendChild(el("p", "sx-empty", "لا يوجد فرع بعد.")); return; }
@@ -232,20 +245,17 @@
   function paintOverview(body, x) {
     if (!x) return;
     var cur = x.currency;
+    // The website's six tiles, three to a row (billing overview).
     var g = el("div", "sx-grid sx-stats");
-    g.appendChild(tile("المُفوتَر (" + x.issuedCount + " فاتورة)", money(x.invoiced, cur)));
-    g.appendChild(tile("المحصَّل (" + x.collectedCount + " دفعة)", money(x.collected, cur), "ok"));
-    g.appendChild(tile("المستحق (" + x.owedCount + " فاتورة)", money(x.outstanding, cur), cents(x.outstanding) > 0 ? "warn" : null));
-    g.appendChild(tile("نسبة التحصيل", x.rate == null ? "—" : ltr(x.rate + "%")));
+    g.appendChild(tile("الصادر", money(x.invoiced, cur), null, x.issuedCount + " فاتورة صدرت"));
+    g.appendChild(tile("المحصّل", money(x.collected, cur), "ok", x.collectedCount + " دفعة"));
+    g.appendChild(tile("المستحق للتحصيل", money(x.outstanding, cur), cents(x.outstanding) > 0 ? "warn" : null, x.owedCount + " فاتورة غير مسددة"));
+    g.appendChild(tile("نسبة التحصيل", x.rate == null ? "—" : ltr(x.rate + "%"), null, "المحصّل من الصادر في الفترة"));
+    g.appendChild(tile("متوسط الفاتورة", money(x.avgInvoice, cur)));
+    var dv = tile("مسودات · ملغاة", ltr(x.drafts + " · " + x.voided));
+    g.appendChild(dv);
     body.appendChild(g);
-    var g2 = el("div", "sx-grid sx-stats");
-    g2.style.marginTop = "12px";
-    g2.appendChild(tile("متوسط الفاتورة", money(x.avgInvoice, cur)));
-    g2.appendChild(tile("مسودات مفتوحة", x.drafts));
-    g2.appendChild(tile("أُلغيت في المدة", x.voided));
-    var top = (x.byMethod || [])[0];
-    g2.appendChild(tile("أكثر طريقة دفع", top ? (METHOD[top.key] || top.key) : "—"));
-    body.appendChild(g2);
+    var sp = el("div"); sp.style.height = "16px"; body.appendChild(sp);
 
     var days = panel("المُفوتَر والمحصَّل يوميًا", "report");
     var max = Math.max.apply(null, (x.perDay || []).map(function (p) { return Math.max(p.invoiced, p.collected); }).concat([1]));

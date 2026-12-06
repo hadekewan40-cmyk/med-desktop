@@ -21,7 +21,7 @@
   function open() { M.online.full.openAdmin("الإدارة", "هوية الطباعة", "كل مستشفى يطبع على ورقته هو: شعاره واسمه وعنوانه وألوانه. لا يظهر شعار النظام ولا اسمه على أي ورقة.", load); }
   function load() {
     $("sc-err").hidden = true;
-    O.useFull(SECTION, true);
+    O.setFull(SECTION, true);
     return O.read(SECTION, {}).then(function (d) { S.data = d; paint(); }).catch(function (e) { M.online.full.problem(e, load); });
   }
   function choice(box, items, current, pick) {

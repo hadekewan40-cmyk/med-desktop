@@ -22,7 +22,7 @@
   var LTONE = { requested: "warn", approved: "ok", rejected: "crit", cancelled: null };
 
   O.addSection({ id: "roster", icon: "calendar", title: "المناوبات والإجازات", sub: "جدول الأسبوع، تسجيل الحضور والانصراف، طلبات الإجازة وقراراتها، وأنواع المناوبات.", open: function () { R.v = null; openRoster(); } });
-  function openRoster() { O.openSection("الكوادر", "المناوبات والإجازات", "كما في الموقع: كل مناوبة وإجازة تُفحص في المستشفى لحظة الحفظ (التعارض، الإجازات، الأيام الماضية).", loadRoster); }
+  function openRoster() { O.openSection("الإدارة", "جدول الموظفين", "المناوبات لكل أسبوع: من يعمل في أي مناوبة وفي أي يوم، والحضور والانصراف، والإجازات.", loadRoster); }
   function loadRoster() {
     var q = {};
     if (R.v) q.v = R.v;
@@ -239,7 +239,7 @@
   var RSTAT = { draft: "مسودة", approved: "معتمدة", paid: "مدفوعة", void: "ملغاة" };
   var RTONE = { draft: null, approved: "warn", paid: "ok", void: "crit" };
   O.addSection({ id: "payroll", icon: "money", title: "الرواتب", sub: "تحضير رواتب الشهر من المناوبات، المكافآت والخصومات، الأجور، وقسائم الراتب.", open: function () { P.v = null; P.m = null; openPayroll(); } });
-  function openPayroll() { O.openSection("المالية", "الرواتب", "تُحسب من مناوبات الشهر وأجر كل موظف. الاعتماد والصرف وتعديل الأجور تحتاج حسابك الكامل.", loadPayroll); }
+  function openPayroll() { O.openSection("المالية", "الرواتب", "رواتب كل شهر من جدول الموظفين: الساعات والعمل الإضافي والإجازات بلا أجر، ثم الاعتماد والصرف إلى الحسابات.", loadPayroll); }
   function loadPayroll() {
     var q = {};
     if (P.v) q.v = P.v;
@@ -247,11 +247,11 @@
     $("sc-err").hidden = true;
     return M.call("account_status").catch(function () { return { step: "none" }; }).then(function (a) {
       P.acct = a.step === "ok";
-      O.useFull("payroll", P.acct);
+      O.setFull("payroll", P.acct);
       return O.read("payroll", q);
     }).then(function (d) { P.data = d; P.v = d.view; paintPayroll(); }).catch(function (e) {
       // The full account ended (timed out or signed out): carry on as the code session.
-      if (e && e.code === "account" && P.acct) { P.acct = false; O.useFull("payroll", false); return loadPayroll(); }
+      if (e && e.code === "account" && P.acct) { P.acct = false; O.setFull("payroll", false); return loadPayroll(); }
       O.problem($("sc-err"), e);
     });
   }

@@ -10,7 +10,7 @@
   var TONE = { pending: "accent", confirmed: "ok", rejected: "crit" };
 
   O.addSection({ id: "subscription", icon: "cash", title: "الاشتراك", sub: "باقة المستشفى وتاريخ انتهائها، الأسعار الشهرية، والدفعات المُبلَّغ عنها وحالتها.", open: function () { open(); } });
-  function open() { O.openSection("الإدارة", "الاشتراك", "للاطلاع فقط. الدفع والإبلاغ عن دفعة من الموقع: الاشتراك والدفع.", load); }
+  function open() { O.openSection("الإدارة", "الاشتراك والدفع", "باقة المستشفى وتاريخ انتهائها والدفعات المُبلَّغ عنها. الدفع والإبلاغ عن دفعة من الموقع.", load); }
   function load() {
     $("sc-err").hidden = true;
     return O.read("subscription", {}).then(paint).catch(function (e) { O.problem($("sc-err"), e); });

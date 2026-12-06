@@ -27,7 +27,7 @@
   var label = function (list, k) { var x = list.find(function (p) { return p[0] === k; }); return x ? x[1] : k; };
 
   O.addSection({ id: "lab", icon: "lab", title: "إعدادات المختبر والقيم الحرجة", sub: "قائمة التحاليل ونطاقاتها، القيم الحرجة وسجل الإبلاغ، تصحيح النتائج، وحدود القيم الحرجة.", open: function () { S.v = ""; S.c = ""; open(); } });
-  function open() { O.openSection("التشخيص", "إعدادات المختبر والقيم الحرجة", "كما في الموقع: كل قيمة حرجة تبقى ظاهرة حتى يستلمها طبيب ويسجّل ما فعل. العينات والنتائج نفسها في شاشة المختبر وتعمل دون إنترنت.", load); }
+  function open() { O.openSection("التشخيص", "القيم الحرجة وتصحيح النتائج", "حدود القيم الحرجة يضعها المختبر بنفسه وفق سياسته المعتمدة. MED لا يأتي بحدود جاهزة. كل قيمة حرجة تبقى ظاهرة حتى يستلمها طبيب ويسجّل ما فعل.", load); }
   function load() {
     var q = {};
     if (S.v) q.v = S.v;
@@ -36,11 +36,11 @@
     $("sc-err").hidden = true;
     return M.call("account_status").catch(function () { return { step: "none" }; }).then(function (a) {
       S.acct = a.step === "ok";
-      O.useFull(SECTION, S.acct);
+      O.setFull(SECTION, S.acct);
       return O.read(SECTION, q);
     }).then(function (d) { S.data = d; S.v = d.view; S.b = d.branch; paint(); }).catch(function (e) {
       // The full account ended (timed out or signed out): carry on as the code session.
-      if (e && e.code === "account" && S.acct) { S.acct = false; O.useFull(SECTION, false); return load(); }
+      if (e && e.code === "account" && S.acct) { S.acct = false; O.setFull(SECTION, false); return load(); }
       O.problem($("sc-err"), e);
     });
   }

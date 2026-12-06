@@ -23,7 +23,7 @@
   }
   function load() {
     $("sc-err").hidden = true;
-    O.useFull(SECTION, true); O.useFull("licencedoc", true);
+    O.setFull(SECTION, true); O.setFull("licencedoc", true);
     return O.read(SECTION, {}).then(function (d) { S.data = d; paint(); }).catch(function (e) { M.online.full.problem(e, load); });
   }
   function chip(text, tone) { return el("span", "chip" + (tone ? " " + tone : ""), text); }

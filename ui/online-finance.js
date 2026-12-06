@@ -50,7 +50,7 @@
     r.input.focus();
   }
 
-  function open() { O.openSection("المالية", "الحسابات العامة", "الملخص والمصروفات والقيود ودليل الحسابات والإقفال الشهري، كما في الموقع. كل حفظ يُفحص في المستشفى لحظتها.", load); }
+  function open() { O.openSection("المالية", "الحسابات العامة", "الدفتر العام بالقيد المزدوج: الإيرادات من الفواتير والمقبوضات تُسجَّل تلقائيًا، والمصروفات والقيود اليدوية من هنا.", load); }
   O.addSection({ id: "finance", icon: "book", title: "الحسابات العامة", sub: "الإيرادات والمصروفات، القيود، دليل الحسابات، الإقفال الشهري، الضريبة والعملات.", open: function () { F.t = "overview"; open(); } });
 
   function load() {
@@ -86,17 +86,15 @@
     var inc = rows.filter(function (a) { return a.type === "income"; }), exp = rows.filter(function (a) { return a.type === "expense"; });
     var tin = sum(inc), tout = sum(exp), net = tin - tout;
     var bal = function (keys) { return sum(chart.filter(function (a) { return a.systemKey && keys.indexOf(a.systemKey) >= 0; })); };
-    var g = el("div", "sx-grid sx-stats");
-    g.appendChild(O.tile("الإيرادات", amount(tin.toFixed(2))));
-    g.appendChild(O.tile("المصروفات", amount(tout.toFixed(2))));
-    g.appendChild(O.tile(net >= 0 ? "صافي الربح" : "صافي الخسارة", amount(Math.abs(net).toFixed(2)), net >= 0 ? "ok" : "crit"));
-    g.appendChild(O.tile("النقد والبنك", amount(bal(["cash", "bank", "card"]).toFixed(2))));
+    var g = el("div", "sx-grid sx-stats"), per = (PERIODS.filter(function (x) { return x[0] === F.p; })[0] || [0, ""])[1];
+    g.appendChild(O.tile("الإيرادات", amount(tin.toFixed(2)), null, per));
+    g.appendChild(O.tile("المصروفات", amount(tout.toFixed(2)), null, per));
+    g.appendChild(O.tile(net >= 0 ? "صافي الربح" : "صافي الخسارة", amount(Math.abs(net).toFixed(2)), net >= 0 ? "ok" : "crit", per));
+    g.appendChild(O.tile("النقد والبنك", amount(bal(["cash", "bank", "card"]).toFixed(2)), null, "الرصيد حتى اليوم"));
+    g.appendChild(O.tile("ذمم مدينة", amount(bal(["receivable_patient", "receivable_insurer"]).toFixed(2)), null, "الرصيد حتى اليوم"));
+    g.appendChild(O.tile("ذمم دائنة", amount(bal(["payable"]).toFixed(2)), null, "الرصيد حتى اليوم"));
     body.appendChild(g);
-    var g2 = el("div", "sx-grid sx-stats two");
-    g2.style.marginTop = "12px";
-    g2.appendChild(O.tile("الذمم المدينة (مرضى وشركات)", amount(bal(["receivable_patient", "receivable_insurer"]).toFixed(2))));
-    g2.appendChild(O.tile("الذمم الدائنة (موردون)", amount(bal(["payable"]).toFixed(2))));
-    body.appendChild(g2);
+    var gap = el("div"); gap.style.height = "16px"; body.appendChild(gap);
     var two = el("div", "two-col");
     two.appendChild(bars("الإيرادات حسب الحساب", inc));
     two.appendChild(bars("المصروفات حسب الحساب", exp));

@@ -5,29 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MED</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="site/site.css">
+  <script src="theme.js"></script>
 </head>
 <!-- The same design as the website's hospital system (apps/hospital/src/system-ui/system.css + med1-theme.css + landing/med1-palette.css). -->
-<body class="sx">
-  <div class="sx-room" aria-hidden="true"></div>
-
-  <!-- Top bar: the website's floating glass bar -->
+<body>
+<div class="lp sx" id="sx-root">
+  <div class="sx-room sx-record" aria-hidden="true"><span class="sx-record-glow"></span><svg class="sx-record-mark" viewBox="-4 -4 72 72"><rect x="8" y="9" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-5;--dy:-4;--d:0.6"></rect><rect x="25" y="9" width="31" height="12" rx="3" class="sx-record-mod" data-style="--dx:4;--dy:-5;--d:1"></rect><rect x="8" y="26" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-6;--dy:0;--d:0.8"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="sx-record-lit" data-style="--dx:7;--dy:0;--d:1.4"></rect><rect x="8" y="43" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-5;--dy:4;--d:0.7"></rect><rect x="25" y="43" width="31" height="12" rx="3" class="sx-record-mod" data-style="--dx:4;--dy:5;--d:1.1"></rect></svg><svg class="sx-record-echo" viewBox="5 5 54 54"><rect x="8" y="9" width="12" height="12" rx="3"></rect><rect x="25" y="9" width="31" height="12" rx="3"></rect><rect x="8" y="26" width="12" height="12" rx="3"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="sx-record-lit"></rect><rect x="8" y="43" width="12" height="12" rx="3"></rect><rect x="25" y="43" width="31" height="12" rx="3"></rect></svg></div>
+  <div class="sx-frame"><div class="sx-col">
+  <!-- Top bar: the website's own markup (apps/hospital/src/system-ui/shell.tsx) -->
   <header class="sx-top">
-    <span class="brand" role="img" aria-label="MED المستشفى">
-      <span class="brand-cluster" dir="ltr">
-        <svg class="brand-mark" viewBox="5 5 54 54" aria-hidden="true"><rect x="8" y="9" width="12" height="12" rx="3"/><rect x="25" y="9" width="31" height="12" rx="3"/><rect x="8" y="26" width="12" height="12" rx="3"/><rect class="lit" x="25" y="26" width="19" height="12" rx="3"/><rect x="8" y="43" width="12" height="12" rx="3"/><rect x="25" y="43" width="31" height="12" rx="3"/></svg>
-        <svg class="brand-word" viewBox="0 0 77 24" aria-hidden="true"><path d="M0 24V0h4.6L13 14.5 21.4 0H26v24h-4V7.2L14.6 19.8h-3.2L4 7.2V24Z"/><path d="M32 0h17v4H36v16h13v4H32Z"/><rect class="lit" x="39.5" y="10" width="8" height="4"/><path fill-rule="evenodd" d="M55 0h9a12 12 0 0 1 0 24h-9ZM59 4v16h5a8 8 0 0 0 0-16Z"/></svg>
-      </span>
-      <span class="brand-sub">المستشفى</span>
-    </span>
-    <span class="sx-org"><span class="sx-org-name" id="where">تطبيق المستشفى على الكمبيوتر</span><span class="sx-badge" id="device-badge" hidden></span></span>
-    <span class="grow"></span>
-    <button type="button" class="sx-btn sx-btn-primary" data-size="sm" id="open-site" hidden>فتح الموقع</button>
-    <span id="net" class="sx-badge">…</span>
-    <span class="sx-me" id="me" hidden><span class="sx-avatar" id="me-av"></span><span class="sx-me-name" id="me-name"></span></span>
-    <button type="button" class="sx-iconbtn" id="signout" title="خروج" aria-label="خروج" hidden></button>
+    <span class="sx-home"><span class="lp-brand" data-size="sm" role="img" aria-label="MED المستشفى"><span class="lp-brand-cluster" dir="ltr"><svg class="lp-brand-mark" viewBox="5 5 54 54" aria-hidden="true"><rect x="8" y="9" width="12" height="12" rx="3"></rect><rect x="25" y="9" width="31" height="12" rx="3"></rect><rect x="8" y="26" width="12" height="12" rx="3"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="lp-brand-lit"></rect><rect x="8" y="43" width="12" height="12" rx="3"></rect><rect x="25" y="43" width="31" height="12" rx="3"></rect></svg><svg class="lp-brand-word" viewBox="0 0 77 24" aria-hidden="true"><path d="M0 24V0h4.6L13 14.5 21.4 0H26v24h-4V7.2L14.6 19.8h-3.2L4 7.2V24Z"></path><path d="M32 0h17v4H36v16h13v4H32Z"></path><rect x="39.5" y="10" width="8" height="4" class="lp-brand-lit"></rect><path fill-rule="evenodd" d="M55 0h9a12 12 0 0 1 0 24h-9ZM59 4v16h5a8 8 0 0 0 0-16Z"></path></svg></span><span class="lp-brand-sub" aria-hidden="true">المستشفى</span></span></span>
+    <div class="sx-org"><span class="sx-org-name" id="where-name"><bdi id="where">تطبيق المستشفى على الكمبيوتر</bdi></span><span class="sx-sample" id="device-badge" hidden></span></div>
+    <div class="ms-auto flex items-center gap-1.5">
+      <button type="button" class="sx-iconbtn" id="d-online" aria-label="الأقسام والإدارة" title="الأقسام والإدارة (Ctrl .)" aria-expanded="false" aria-controls="sx-side-panel" hidden><span data-icon="nav-briefcase-regular"></span></button>
+      <span id="net" class="sx-badge">…</span>
+      <button type="button" class="sx-searchbtn" id="open-search" aria-label="ابحث عن مريض" hidden><span data-icon="nav-search-regular"></span><span>بحث</span><kbd class="sx-kbd">Ctrl K</kbd></button>
+      <div class="sx-settings" id="me" hidden>
+        <button type="button" class="sx-settings-btn" id="settings-btn" aria-expanded="false" aria-controls="sx-settings-menu" aria-label="الإعدادات" title="الإعدادات"><span class="sx-avatar" id="me-av" aria-hidden="true"></span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8,8,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"></path></svg></button>
+        <div id="sx-settings-menu" class="sx-settings-menu" data-open="false" inert role="group" aria-label="الإعدادات">
+          <p class="sx-settings-h" id="me-name"></p>
+          <button type="button" class="sx-settings-row" id="d-rep"><span data-icon="nav-reports-regular"></span><span>وقت الانقطاع والقوائم الورقية</span></button>
+          <button type="button" class="sx-settings-row" id="d-send"><span data-icon="send"></span><span>إرسال ما سُجّل الآن</span></button>
+          <button type="button" class="sx-settings-row" id="d-refresh"><span data-icon="refresh"></span><span>تحديث البيانات</span></button>
+          <button type="button" class="sx-settings-row" id="open-site" hidden><span data-icon="nav-globe-regular"></span><span>فتح الموقع</span></button>
+          <button type="button" class="sx-settings-row" id="signout"><span data-icon="signout"></span><span>تسجيل الخروج</span></button>
+          <p class="sx-hint px-2 pb-1 text-xs">الإصدار <span id="ver">0.1.0</span></p>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <main class="sx-main">
+  <main id="sx-main" class="sx-main">
     <!-- 0. Welcome: the website's landing page, then the same sign-in as the website -->
     <section id="v-welcome" class="welcome" hidden>
       <div class="hero">
@@ -202,6 +211,9 @@
     </section>
 
     <!-- 5. Signed in: the patients -->
+    <section id="v-today" hidden></section>
+      <section id="v-registry" hidden></section>
+      <section id="v-record" hidden></section>
     <section id="v-home" hidden>
       <div class="sx-page-h">
         <div>
@@ -827,16 +839,16 @@
       <div class="sx-panel acct-strip" id="on-account" hidden></div>
       <div class="sx-grid on-cards" id="on-cards"></div>
     </section>
-    <section id="v-bill" hidden>
+    <section id="v-bill" class="sx-dm" hidden>
       <button type="button" class="sx-back" id="bl-back"><span data-icon="back"></span>الإدارة والمالية</button>
-      <div class="sx-page-h"><div><p class="sx-eyebrow">المالية</p><h1 class="sx-h1" id="bl-title">الفوترة</h1>
-        <p class="sx-lead">الفواتير والأسعار والدفعات كما في الموقع. كل حفظ يُفحص في المستشفى لحظتها.</p></div>
+      <div class="sx-page-h"><div><p class="sx-eyebrow">المالية</p><h1 class="sx-h1" id="bl-title">الفوترة والصندوق</h1>
+        <p class="sx-lead">فواتير الزيارات في هذا الفرع: بنودها وأسعارها، ثم الإصدار وتسجيل الدفع.</p></div>
         <div class="sx-seg" id="bl-branch" role="group" aria-label="الفرع"></div></div>
       <div class="sx-row tight bar"><div class="sx-seg" id="bl-tabs" role="group" aria-label="العرض"></div><div class="sx-seg" id="bl-sub" role="group" aria-label="التصفية"></div></div>
       <p class="warn-box" id="bl-err" hidden></p>
       <div id="bl-body"></div>
     </section>
-    <section id="v-sec" hidden>
+    <section id="v-sec" class="sx-dm" hidden>
       <button type="button" class="sx-back" id="sc-back"><span data-icon="back"></span>الإدارة والمالية</button>
       <div class="sx-page-h"><div><p class="sx-eyebrow" id="sc-eyebrow"></p><h1 class="sx-h1" id="sc-title">الإدارة والمالية</h1>
         <p class="sx-lead" id="sc-lead"></p></div>
@@ -845,7 +857,7 @@
       <p class="warn-box" id="sc-err" hidden></p>
       <div id="sc-body"></div>
     </section>
-    <section id="v-inv" hidden>
+    <section id="v-inv" class="sx-dm" hidden>
       <button type="button" class="sx-back" id="iv-back"><span data-icon="back"></span>الفواتير</button>
       <div class="sx-panel person">
         <div><h1 class="sx-person-name" id="iv-who">فاتورة</h1><p class="sx-stat-s" id="iv-where"></p></div>
@@ -858,29 +870,23 @@
     <div id="print-area" hidden></div>
 
     <p id="msg" class="toast" role="status" aria-live="polite"></p>
-    <p class="foot">الإصدار <span id="ver">0.1.0</span></p>
-  </main>
+      </main>
+  </div></div>
 
   <!-- Bottom dock: the website's floating glass dock -->
-  <nav class="sx-dock" id="dock" aria-label="الأقسام" hidden>
-    <ul>
-      <li><button type="button" class="sx-dock-i" id="d-patients" aria-current="page" data-tip="المرضى" aria-label="المرضى"><span data-icon="patients"></span></button><span class="sx-dock-dot" data-on></span></li>
-      <li data-group-start><button type="button" class="sx-dock-i" id="d-send" data-tip="إرسال الآن" aria-label="إرسال الآن"><span data-icon="send"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-lab-li"><button type="button" class="sx-dock-i" id="d-lab" data-tip="المختبر" aria-label="المختبر"><span data-icon="lab"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-icu-li"><button type="button" class="sx-dock-i" id="d-icu" data-tip="العناية المركّزة" aria-label="العناية المركّزة"><span data-icon="icu"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-th-li"><button type="button" class="sx-dock-i" id="d-th" data-tip="العمليات" aria-label="العمليات"><span data-icon="theatre"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-bl-li"><button type="button" class="sx-dock-i" id="d-bl" data-tip="نقل الدم" aria-label="نقل الدم"><span data-icon="blood"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-img-li"><button type="button" class="sx-dock-i" id="d-img" data-tip="الأشعة" aria-label="الأشعة"><span data-icon="imaging"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-cash-li"><button type="button" class="sx-dock-i" id="d-cash" data-tip="الصندوق" aria-label="الصندوق"><span data-icon="cash"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-st-li"><button type="button" class="sx-dock-i" id="d-st" data-tip="المخازن" aria-label="المخازن"><span data-icon="store"></span></button><span class="sx-dock-dot"></span></li>
-      <li hidden id="d-ph-li"><button type="button" class="sx-dock-i" id="d-ph" data-tip="الصيدلية" aria-label="الصيدلية"><span data-icon="pharmacy"></span></button><span class="sx-dock-dot"></span></li>
-      <li data-group-start><button type="button" class="sx-dock-i" id="d-online" data-tip="الإدارة والمالية" aria-label="الإدارة والمالية"><span data-icon="hub"></span></button><span class="sx-dock-dot"></span></li>
-      <li><button type="button" class="sx-dock-i" id="d-rep" data-tip="التقارير" aria-label="التقارير"><span data-icon="report"></span></button><span class="sx-dock-dot"></span></li>
-      <li><button type="button" class="sx-dock-i" id="d-refresh" data-tip="تحديث القائمة" aria-label="تحديث القائمة"><span data-icon="refresh"></span></button><span class="sx-dock-dot"></span></li>
-    </ul>
+  <!-- Side panel: the website's own markup (shell.tsx SidePanel), for diagnostics, supply, finance and administration -->
+  <div class="sx-edge" id="sx-edge" aria-hidden="true" hidden></div>
+  <button type="button" class="sx-handle" id="sx-handle" aria-label="الأقسام والإدارة" title="الأقسام والإدارة (Ctrl .)" aria-expanded="false" aria-controls="sx-side-panel" hidden><span></span></button>
+  <div class="sx-spanel-scrim" id="sx-spanel-scrim" aria-hidden="true" data-open="false"></div>
+  <nav id="sx-side-panel" class="sx-spanel" aria-label="الأقسام والإدارة" data-open="false" inert>
+    <div class="sx-spanel-head"><span class="sx-home"><span class="lp-brand" data-size="sm" role="img" aria-label="MED المستشفى"><span class="lp-brand-cluster" dir="ltr"><svg class="lp-brand-mark" viewBox="5 5 54 54" aria-hidden="true"><rect x="8" y="9" width="12" height="12" rx="3"></rect><rect x="25" y="9" width="31" height="12" rx="3"></rect><rect x="8" y="26" width="12" height="12" rx="3"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="lp-brand-lit"></rect><rect x="8" y="43" width="12" height="12" rx="3"></rect><rect x="25" y="43" width="31" height="12" rx="3"></rect></svg><svg class="lp-brand-word" viewBox="0 0 77 24" aria-hidden="true"><path d="M0 24V0h4.6L13 14.5 21.4 0H26v24h-4V7.2L14.6 19.8h-3.2L4 7.2V24Z"></path><path d="M32 0h17v4H36v16h13v4H32Z"></path><rect x="39.5" y="10" width="8" height="4" class="lp-brand-lit"></rect><path fill-rule="evenodd" d="M55 0h9a12 12 0 0 1 0 24h-9ZM59 4v16h5a8 8 0 0 0 0-16Z"></path></svg></span><span class="lp-brand-sub" aria-hidden="true">المستشفى</span></span></span></span><button type="button" class="sx-spanel-close" id="sx-spanel-close" aria-label="إغلاق القائمة"><span data-icon="nav-x-regular"></span></button></div>
+    <div class="sx-spanel-list" id="sx-spanel-list"></div>
   </nav>
+  <nav class="sx-dock" id="dock" aria-label="القائمة" hidden><ul id="dock-list"></ul></nav>
+</div>
 
   <script src="icons.js"></script>
+  <script src="nav-icons.js"></script>
   <script src="app.js"></script>
   <script src="online.js"></script>
   <script src="online-finance.js"></script>
@@ -897,5 +903,10 @@
   <script src="online-subscription.js"></script>
   <script src="online-reports.js"></script>
   <script src="online-admin.js"></script>
+  <script src="pages.js"></script>
+  <script src="pages-acute.js"></script>
+  <script src="pages-clinical.js"></script>
+  <script src="pages-diag.js"></script>
+  <script src="pages-front.js"></script>
 </body>
 </html>

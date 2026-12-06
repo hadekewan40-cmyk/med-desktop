@@ -27,7 +27,7 @@
   var METHOD = { cash: "نقدًا", card: "بطاقة", transfer: "تحويل", insurer: "شركة التأمين" };
 
   O.addSection({ id: "reports", icon: "report", title: "التقارير", sub: "تقارير النشاط، التقرير الصباحي، وتقرير وزارة الصحة الشهري.", open: function () { R.v = "activity"; R.d = null; openReports(); } });
-  function openReports() { O.openSection("الإدارة", "التقارير", "أرقام الفرع كما في الموقع، محسوبة بصلاحياتك: يظهر كل جزء لمن يحق له قراءة بياناته فقط.", loadReports); }
+  function openReports() { O.openSection("الإدارة", "التقارير", "أرقام هذا الفرع خلال الفترة المختارة. يظهر كل قسم لمن لديه صلاحية قراءة بياناته فقط.", loadReports); }
 
   function loadReports() {
     var q = { v: R.v };
@@ -221,7 +221,7 @@
   // ================================================================ audit log
   var A = { f: {}, before: null, data: null };
   O.addSection({ id: "audit", icon: "lock", title: "سجل التدقيق", sub: "من غيّر ماذا ومتى، مع التحقق من سلامة السلسلة.", open: function () { A.f = {}; A.before = null; openAudit(); } });
-  function openAudit() { O.openSection("الإدارة", "سجل التدقيق", "كل تغيير في النظام بالترتيب، الأحدث أولًا. كل حدث مربوط بالذي قبله، فأي تعديل يكسر السلسلة ويظهر هنا.", loadAudit); }
+  function openAudit() { O.openSection("الإدارة", "سجل التدقيق", "كل تغيير في النظام مسجَّل هنا بترتيبه: من فعله ومتى وعلى أي سجل. السجل لا يُعدَّل ولا يُحذف، وكل حدث مربوط ببصمة الحدث الذي قبله.", loadAudit); }
 
   function loadAudit() {
     var q = Object.assign({}, A.f);
