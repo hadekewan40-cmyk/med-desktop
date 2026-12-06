@@ -21,12 +21,134 @@
     </span>
     <span class="sx-org"><span class="sx-org-name" id="where">تطبيق المستشفى على الكمبيوتر</span><span class="sx-badge" id="device-badge" hidden></span></span>
     <span class="grow"></span>
+    <button type="button" class="sx-btn sx-btn-primary" data-size="sm" id="open-site" hidden>فتح الموقع</button>
     <span id="net" class="sx-badge">…</span>
     <span class="sx-me" id="me" hidden><span class="sx-avatar" id="me-av"></span><span class="sx-me-name" id="me-name"></span></span>
     <button type="button" class="sx-iconbtn" id="signout" title="خروج" aria-label="خروج" hidden></button>
   </header>
 
   <main class="sx-main">
+    <!-- 0. Welcome: the website's landing page, then the same sign-in as the website -->
+    <section id="v-welcome" class="welcome" hidden>
+      <div class="hero">
+        <p class="sx-eyebrow">MED المستشفى</p>
+        <h1 class="hero-t">المستشفى كله، في مسار واحد متصل.</h1>
+        <p class="hero-l">التسجيل والأجنحة والطوارئ والمختبر والصيدلية والمستودعات، تعمل على المريض نفسه في اللحظة نفسها.</p>
+        <div class="sx-row hero-acts">
+          <button type="button" class="sx-btn sx-btn-primary" id="w-signin">تسجيل الدخول</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="w-desk">جهاز مشترك: الدخول بالاسم والرمز</button>
+        </div>
+        <p class="hero-s" id="w-where" hidden></p>
+      </div>
+      <ol class="chapters">
+        <li class="sx-panel"><span class="ch-k">01</span><h2 class="sx-h2">الوصول</h2><p>الفرز في الطوارئ والتسجيل يفتحان سجلًا واحدًا تراه كل الأقسام.</p></li>
+        <li class="sx-panel"><span class="ch-k">02</span><h2 class="sx-h2">الرعاية</h2><p>الأسرّة والأوامر والعلامات الحيوية تبقى متزامنة مع تنقّل المريض داخل المستشفى.</p></li>
+        <li class="sx-panel"><span class="ch-k">03</span><h2 class="sx-h2">النتائج</h2><p>المختبر والصيدلية يستجيبان للأمر نفسه، فلا يُكتب شيء مرتين.</p></li>
+        <li class="sx-panel"><span class="ch-k">04</span><h2 class="sx-h2">الإشراف</h2><p>الإشغال والطوابير ظاهرة لحظة حدوثها، لا في نهاية المناوبة.</p></li>
+      </ol>
+      <div class="trust">
+        <p class="sx-eyebrow">مصمَّم للساعات الحرجة</p>
+        <h2 class="sx-h1">مصمَّم لمناوبة الليل، لا لعرض المبيعات.</h2>
+        <div class="trust-grid">
+          <div class="sx-panel"><span class="gate-icon" data-icon="offline"></span><h3 class="sx-h2">يعمل بدون إنترنت</h3><p>يُحفظ ما تسجّله على هذا الكمبيوتر في قاعدة مشفرة، ويُرسل للمستشفى عند عودة الاتصال، دون تكرار ودون ضياع.</p></div>
+          <div class="sx-panel"><span class="gate-icon" data-icon="shield"></span><h3 class="sx-h2">صلاحيات تفرضها قاعدة البيانات</h3><p>كل دور يرى ما مُنح له فقط، والقاعدة مكتوبة في قاعدة البيانات نفسها، لا في الشاشة وحدها.</p></div>
+          <div class="sx-panel"><span class="gate-icon" data-icon="user"></span><h3 class="sx-h2">حسابك نفسه</h3><p>البريد وكلمة المرور ورمز التحقق نفسها التي تدخل بها على الموقع، والجلسة تبقى في الذاكرة فقط وتنتهي بإغلاق التطبيق.</p></div>
+          <div class="sx-panel"><span class="gate-icon" data-icon="link"></span><h3 class="sx-h2">أجهزة الأقسام المشتركة</h3><p>كمبيوتر الجناح يُربط بالمستشفى مرة واحدة، ويدخل كل موظف باسمه ورمزه.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 0b. Sign in with the MED account, as on the website -->
+    <section class="gate sx-panel" id="v-signin" hidden>
+      <span class="gate-icon" data-icon="user"></span>
+      <p class="sx-eyebrow">أهلًا بعودتك</p>
+      <h1 class="sx-h1">الدخول إلى MED المستشفى</h1>
+      <p class="sx-lead">حساب MED نفسه الذي تدخل به على الموقع: البريد الإلكتروني وكلمة المرور.</p>
+      <form id="f-signin" autocomplete="off">
+        <label class="sx-label" for="si-email">البريد الإلكتروني</label>
+        <input id="si-email" class="sx-input" type="email" dir="ltr" maxlength="320" placeholder="name@hospital.org" autocomplete="username" required>
+        <label class="sx-label" for="si-pass">كلمة المرور</label>
+        <input id="si-pass" class="sx-input" type="password" dir="ltr" maxlength="1024" autocomplete="current-password" required>
+        <div class="sx-row">
+          <button type="submit" class="sx-btn sx-btn-primary">دخول</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="si-back">رجوع</button>
+        </div>
+      </form>
+      <div class="or-sep"><span>أو</span></div>
+      <div class="sx-row alt-ways">
+        <button type="button" class="sx-btn sx-btn-ghost" id="si-google">المتابعة باستخدام Google</button>
+        <button type="button" class="sx-btn sx-btn-ghost" id="si-phone">رقم الجوال</button>
+      </div>
+      <p class="sx-note">نسيت كلمة المرور؟ غيّرها من صفحة الدخول على الموقع، ثم ادخل هنا بالجديدة. لا يحفظ التطبيق كلمة المرور؛ يبقى على هذا الكمبيوتر بصمة مشفرة منها فقط، للدخول بدون إنترنت خلال 3 أيام.</p>
+    </section>
+
+    <!-- 0b2. Sign in by phone: a one-time code by SMS, as on the website -->
+    <section class="gate sx-panel" id="v-phone" hidden>
+      <span class="gate-icon" data-icon="lock"></span>
+      <p class="sx-eyebrow">رقم الجوال</p>
+      <h1 class="sx-h1">رمز لمرة واحدة عبر رسالة نصية</h1>
+      <form id="f-phone" autocomplete="off">
+        <div id="ph-number">
+          <label class="sx-label" for="ph-country">الدولة أو المنطقة</label>
+          <select id="ph-country" class="sx-input"></select>
+          <label class="sx-label" for="ph-num">رقم الجوال</label>
+          <input id="ph-num" class="sx-input" type="tel" dir="ltr" maxlength="20" placeholder="0770 123 4567" required>
+        </div>
+        <div id="ph-code" hidden>
+          <p class="sx-lead" id="ph-sent"></p>
+          <label class="sx-label" for="ph-otp">رمز التحقق</label>
+          <input id="ph-otp" class="sx-input code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code">
+        </div>
+        <div class="sx-row">
+          <button type="submit" class="sx-btn sx-btn-primary" id="ph-go">أرسل رمز التحقق</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="ph-back">رجوع</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 0c. The two-step code -->
+    <section class="gate sx-panel" id="v-code" hidden>
+      <span class="gate-icon" data-icon="lock"></span>
+      <p class="sx-eyebrow">التحقق بخطوتين</p>
+      <h1 class="sx-h1">رمز التحقق</h1>
+      <p class="sx-lead" id="code-lead">اكتب الرمز من 6 أرقام الظاهر في تطبيق المصادقة على جوالك.</p>
+      <form id="f-code" autocomplete="off">
+        <label class="sx-label" for="mfa">الرمز</label>
+        <input id="mfa" class="sx-input code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="one-time-code" required>
+        <div class="sx-row">
+          <button type="submit" class="sx-btn sx-btn-primary">تحقّق وادخل</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="code-back">رجوع</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 0d. First sign-in on a computer that is not linked yet -->
+    <section class="gate sx-panel wide" id="v-linkme" hidden>
+      <span class="gate-icon" data-icon="link"></span>
+      <p class="sx-eyebrow" id="lm-hello">أول مرة على هذا الكمبيوتر</p>
+      <h1 class="sx-h1">ربط هذا الكمبيوتر بالمستشفى</h1>
+      <p class="sx-lead" id="lm-lead">يُربط الكمبيوتر مرة واحدة، ثم تدخل عليه بحسابك أو يدخل الموظفون بأسمائهم ورموزهم.</p>
+      <form id="f-linkme" autocomplete="off">
+        <div id="lm-org-row"><label class="sx-label" for="lm-org">المستشفى</label><select id="lm-org" class="sx-input"></select></div>
+        <div id="lm-fields">
+          <label class="sx-label" for="lm-role">دور هذا الكمبيوتر</label>
+          <select id="lm-role" class="sx-input"></select>
+          <p class="sx-note">الموظفون الذين يدخلون بالاسم والرمز على هذا الكمبيوتر هم من يحملون هذا الدور. دخولك بحسابك لا يتأثر به.</p>
+          <fieldset class="choice">
+            <legend class="sx-label">مدة الربط</legend>
+            <label><input type="radio" name="lm-hours" value="8760" checked> كمبيوتر ثابت أو شخصي: سنة</label>
+            <label><input type="radio" name="lm-hours" value="12"> مناوبة واحدة: 12 ساعة</label>
+          </fieldset>
+        </div>
+        <p class="sx-note" id="lm-cannot" hidden>حسابك لا يملك صلاحية ربط الأجهزة في هذا المستشفى. اطلب من مسؤول المستشفى رمز ربط من صفحة الموظفين، ثم اضغط «عندي رمز ربط».</p>
+        <div class="sx-row">
+          <button type="submit" class="sx-btn sx-btn-primary" id="lm-go">ربط والدخول</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="lm-code">عندي رمز ربط</button>
+          <button type="button" class="sx-btn sx-btn-ghost" id="lm-back">رجوع</button>
+        </div>
+      </form>
+    </section>
+
     <!-- 1. Linking this computer to a hospital -->
     <section class="gate sx-panel" id="v-pair" hidden>
       <span class="gate-icon" data-icon="link"></span>
@@ -36,7 +158,7 @@
       <form id="f-pair" autocomplete="off">
         <label class="sx-label" for="code">رمز الربط</label>
         <input id="code" class="sx-input code" dir="ltr" maxlength="14" spellcheck="false" autocapitalize="characters" placeholder="ABCDE-FGHJK" required>
-        <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">ربط</button></div>
+        <div class="sx-row"><button type="submit" class="sx-btn sx-btn-primary">ربط</button><button type="button" class="sx-btn sx-btn-ghost" id="pair-back">رجوع</button></div>
       </form>
     </section>
 
@@ -46,7 +168,7 @@
       <p class="sx-eyebrow">الدخول بالاسم والرمز</p>
       <h1 class="sx-h1">اختر اسمك</h1>
       <ul id="names" class="names"></ul>
-      <div class="sx-row"><button type="button" id="refresh" class="sx-btn sx-btn-quiet" data-size="sm">تحديث القائمة</button></div>
+      <div class="sx-row"><button type="button" id="refresh" class="sx-btn sx-btn-quiet" data-size="sm">تحديث القائمة</button><button type="button" id="names-account" class="sx-btn sx-btn-quiet" data-size="sm">الدخول بحساب MED</button><button type="button" id="names-back" class="sx-btn sx-btn-quiet" data-size="sm">الصفحة الرئيسية</button></div>
     </section>
 
     <!-- 3. The person's code -->
@@ -219,6 +341,18 @@
       <div class="sx-panel list-panel">
         <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="tasks"></span>المهام التمريضية</h2><span class="sx-stat-s">المتأخرة والمستحقة خلال 12 ساعة، كما كانت عند آخر تحديث.</span></div>
         <ul class="sx-list" id="tk-list"></ul>
+      </div>
+    </section>
+
+    <section id="v-peers" hidden>
+      <button type="button" class="sx-back" id="pr-back"><span data-icon="back"></span>المرضى</button>
+      <div class="sx-panel person">
+        <div><h1 class="sx-person-name" id="pr-who">من أجهزة أخرى</h1><p class="sx-stat-s" id="pr-where"></p></div>
+        <span class="sx-badge" data-tone="crit" id="pr-allergy" hidden></span>
+      </div>
+      <div class="sx-panel list-panel">
+        <div class="sx-panel-h"><h2 class="sx-h2"><span data-icon="hub"></span>سُجّل على أجهزة أخرى في المستشفى</h2><span class="sx-stat-s">قُرئ من الأجهزة على شبكة المستشفى أثناء انقطاع الإنترنت. نسخة للاطلاع فقط: كل جهاز يرسل ما سُجّل عليه إلى المستشفى بنفسه.</span></div>
+        <ul class="sx-list" id="pr-list"></ul>
       </div>
     </section>
 
@@ -615,7 +749,7 @@
 
     <section id="v-cash" hidden>
       <div class="sx-page-h"><div><p class="sx-eyebrow">الصندوق</p><h1 class="sx-h1">فواتير بانتظار الدفع</h1>
-        <p class="sx-lead">المبلغ يُسجَّل بوقت قبضه ويُعطى إيصالًا مؤقتًا، ورقم الإيصال الحقيقي يصل عند توفر الاتصال. إصدار الفواتير والمطالبات يبقى على الموقع.</p></div></div>
+        <p class="sx-lead">المبلغ يُسجَّل بوقت قبضه ويُعطى رقم إيصال حقيقي محجوز لهذا الكمبيوتر (أو إيصالًا مؤقتًا إذا نفدت الأرقام المحجوزة). إصدار الفواتير والمطالبات يبقى على الموقع.</p></div></div>
       <div class="sx-panel list-panel"><ul class="sx-list" id="cash-list"></ul></div>
     </section>
     <section id="v-pay" hidden>
@@ -753,6 +887,14 @@
   <script src="online-staff.js"></script>
   <script src="online-supply.js"></script>
   <script src="online-payables.js"></script>
+  <script src="online-lab.js"></script>
+  <script src="online-controlled.js"></script>
+  <script src="online-licences.js"></script>
+  <script src="online-print.js"></script>
+  <script src="online-templates.js"></script>
+  <script src="backup-reader.js"></script>
+  <script src="online-training.js"></script>
+  <script src="online-subscription.js"></script>
   <script src="online-reports.js"></script>
   <script src="online-admin.js"></script>
 </body>

@@ -711,10 +711,11 @@
       var kd = kindOf(I.kind);
       var f = O.panel("2. اختر الملف", "plus"), fb = el("div", "sx-panel-b");
       f.style.marginTop = "14px";
-      fb.appendChild(el("p", "sx-li-s", "‎.xlsx أو ‎.csv حتى " + Math.round(d.maxFile / 1048576) + " ميغابايت، وحتى " + kd.maxRows.toLocaleString("en") + " صف. للقوالب الفارغة وللملفات الأكبر: صفحة الاستيراد في الموقع. يكفي أن تطابق عناوين الأعمدة القالب بالعربية أو الإنجليزية."));
+      fb.appendChild(el("p", "sx-li-s", "‎.xlsx أو ‎.csv حتى " + Math.round(d.maxFile / 1048576) + " ميغابايت، وحتى " + kd.maxRows.toLocaleString("en") + " صف. للملفات الأكبر: صفحة الاستيراد في الموقع. يكفي أن تطابق عناوين الأعمدة القالب بالعربية أو الإنجليزية."));
       var cols = el("div", "chips");
       kd.columns.forEach(function (c) { var ch = el("span", "chip", c.label + (c.required ? " *" : "")); ch.title = c.hint + (c.example ? " · مثال: " + c.example : ""); cols.appendChild(ch); });
       fb.appendChild(cols);
+      fb.appendChild(templateRow(I.kind));
       var pick = el("label", "file-pick");
       var input = el("input");
       input.type = "file"; input.accept = ".xlsx,.csv,.txt,.tsv";
@@ -739,6 +740,27 @@
     }
     importHistory(body, d);
     M.paintIcons(body);
+  }
+  // The empty template of this kind, saved in the Downloads folder: first sheet to fill, an example on the second, column notes on the third.
+  function templateRow(kind) {
+    var row = el("div", "tpl-dl"), out = el("p", "sx-li-s");
+    row.appendChild(el("span", "sx-li-s", "تنزيل قالب فارغ:"));
+    [["xlsx", "قالب Excel"], ["csv", "قالب CSV"]].forEach(function (x) {
+      var b = el("button", "sx-btn sx-btn-ghost", x[1]); b.type = "button"; b.dataset.size = "sm";
+      b.addEventListener("click", function () {
+        b.disabled = true; out.textContent = "";
+        M.call("import_template", { kind: kind, fmt: x[0] }).then(function (r) {
+          if (r.status !== "ok") { out.textContent = (r.answer && (r.answer.message || r.answer.error)) || "لم يُحفظ القالب."; return; }
+          out.appendChild(document.createTextNode("✓ حُفظ القالب في: "));
+          var path = el("bdi", null, r.path); path.dir = "ltr"; out.appendChild(path);
+          M.say("✓ حُفظ القالب في مجلد التنزيلات.");
+        }).catch(function (e) { out.textContent = e && e.code === "offline" ? "لا يوجد اتصال. حاول عند عودة الاتصال." : M.words(e); }).finally(function () { b.disabled = false; });
+      });
+      row.appendChild(b);
+    });
+    var wrap = el("div"); wrap.appendChild(row); wrap.appendChild(out);
+    wrap.appendChild(el("p", "sx-li-s", "املأ الورقة الأولى. في الورقة الثانية مثال، وفي الثالثة شرح كل عمود."));
+    return wrap;
   }
   function check() {
     I.checking = true; I.preview = null; I.error = null; paintImport();

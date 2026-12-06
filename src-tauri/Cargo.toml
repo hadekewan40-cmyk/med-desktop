@@ -16,7 +16,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The device token lives in Windows Credential Manager (encrypted for this Windows user), never in a plain file.
 keyring = { version = "3", features = ["windows-native"] }
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["sync", "time", "net", "macros"] }
+# Opens the website's Google sign-in in the person's own browser (Windows: ShellExecute).
+open = "5"
 
 [workspace]
 members = [".", "sync", "store"]

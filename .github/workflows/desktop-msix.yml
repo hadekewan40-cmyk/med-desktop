@@ -49,6 +49,12 @@ jobs:
       - name: App icons (from the MED brand icon)
         run: npx --yes @tauri-apps/cli@2 icon brand/app-512.png
 
+      - name: Stamp the version the app shows (same as the MSIX version, without its last part)
+        run: |
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $conf.version = "0.2.${{ github.run_number }}"
+          $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+
       - name: Rust unit tests
         working-directory: src-tauri
         run: cargo test --locked --workspace

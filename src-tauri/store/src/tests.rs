@@ -206,3 +206,96 @@ fn each_person_sends_only_their_own_events() {
     assert_eq!(batch[0].id, mine);
     assert_eq!(s.pending(OTHER, 10).unwrap().len(), 1);
 }
+
+#[test]
+fn offline_account_sign_in_keeps_only_a_hash_and_counts_failures() {
+    let path = scratch("offline-account");
+    let s = Store::open(&path, &new_key()).unwrap();
+    assert_eq!(s.check_account("Owner@H.org", "pass word 1", NOW).unwrap(), (OfflineCheck::Unknown, None));
+    s.remember_account(" Owner@H.org ", NURSE, "Hadi", "pass word 1", NOW).unwrap();
+    // The email is matched in any case; the person's id comes back only with the right password.
+    assert_eq!(s.check_account("owner@h.org", "pass word 1", NOW).unwrap(), (OfflineCheck::Ok { name: "Hadi".into() }, Some(NURSE.to_string())));
+    assert_eq!(s.check_account("owner@h.org", "nope", NOW).unwrap(), (OfflineCheck::Wrong { left: OFFLINE_MAX_FAILURES - 1 }, None));
+    // Accounts never appear in the names list of the code sign-in.
+    assert!(s.offline_people(NOW).unwrap().is_empty());
+    let stored: String = s.db.query_row("select pin_hash from offline_accounts", [], |r| r.get(0)).unwrap();
+    assert!(stored.starts_with("$argon2id$") && !stored.contains("pass word 1"));
+    assert_eq!(s.check_account("owner@h.org", "pass word 1", NOW + OFFLINE_SIGN_IN_TTL_MS + 1).unwrap().0, OfflineCheck::Unknown);
+    assert!(s.remember_account("no-at", NURSE, "Hadi", "x", NOW).is_err() && s.remember_account("a@b.co", "x", "Hadi", "x", NOW).is_err());
+    s.remember_account("a@b.co", NURSE, "Hadi", "x", NOW).unwrap();
+    s.forget_account("A@B.co").unwrap();
+    assert_eq!(s.check_account("a@b.co", "x", NOW).unwrap().0, OfflineCheck::Unknown);
+}
+
+#[test]
+fn shares_only_its_own_recent_events_and_keeps_a_peers_copy_apart() {
+    let a_path = scratch("peer-a");
+    let b_path = scratch("peer-b");
+    let a = Store::open(&a_path, &new_key()).unwrap();
+    let mut b = Store::open(&b_path, &new_key()).unwrap();
+    a.remember_pin(NURSE, "Huda", "123456", NOW).unwrap();
+    let old = a.record("vitals", PATIENT, &vitals(), NURSE, NOW - PEER_TTL_MS - 1).unwrap();
+    let id = a.record("vitals", PATIENT, &vitals(), NURSE, NOW).unwrap();
+    let shared = a.own_events_since(0, NOW).unwrap();
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0].id, id);
+    assert_eq!(shared[0].person_name, "Huda");
+    assert!(shared.iter().all(|e| e.id != old));
+    let dev_a = a.lan_device().unwrap();
+    assert_eq!(dev_a, a.lan_device().unwrap());
+    assert_ne!(dev_a, b.lan_device().unwrap());
+
+    // A bad event is skipped; the good one is kept once, and the cursor moves on.
+    let mut bad = shared[0].clone();
+    bad.id = "not-a-uuid".into();
+    bad.seq = 99;
+    assert_eq!(b.add_peer_events(&dev_a, "Ward 3\u{7}", &[shared[0].clone(), bad], NOW).unwrap(), 1);
+    assert_eq!(b.add_peer_events(&dev_a, "Ward 3", &shared, NOW).unwrap(), 0);
+    assert_eq!(b.peer_cursor(&dev_a).unwrap(), 99);
+    let recs = b.peer_records(NOW).unwrap();
+    assert_eq!(recs.len(), 1);
+    assert_eq!((recs[0].device_name.as_str(), recs[0].person_name.as_str()), ("Ward 3", "Huda"));
+    assert_eq!(b.peer_devices(NOW).unwrap()[0].records, 1);
+    // Never sent from here, and never shared on.
+    assert!(b.pending(NURSE, 10).unwrap().is_empty());
+    assert!(b.own_events_since(0, NOW).unwrap().is_empty());
+    // Itself is not a peer.
+    let me = b.lan_device().unwrap();
+    assert!(b.add_peer_events(&me, "me", &shared, NOW).is_err());
+    // Gone after 72 hours.
+    b.prune_peers(NOW + PEER_TTL_MS + 1).unwrap();
+    assert!(b.peer_records(NOW + PEER_TTL_MS + 1).unwrap().is_empty());
+    assert!(b.peer_devices(NOW + PEER_TTL_MS + 1).unwrap().is_empty());
+}
+
+#[test]
+fn keeps_the_lan_keys() {
+    let s = Store::open(&scratch("lan-keys"), &new_key()).unwrap();
+    assert_eq!(s.lan_keys().unwrap(), None);
+    s.set_lan_keys("[{\"week\":1,\"key\":\"ab\"}]").unwrap();
+    assert_eq!(s.lan_keys().unwrap().as_deref(), Some("[{\"week\":1,\"key\":\"ab\"}]"));
+}
+
+#[test]
+fn hands_out_reserved_numbers_once_and_in_order() {
+    let mut s = Store::open(&scratch("numbers"), &new_key()).unwrap();
+    assert_eq!(s.take_number("mrn").unwrap(), None);
+    assert_eq!(s.numbers_header().unwrap(), "mrn=0;receipt=0");
+    let b1 = "0b6a2a3e-1c1d-4e7f-8a9b-0c1d2e3f4a5b";
+    let b2 = "1b6a2a3e-1c1d-4e7f-8a9b-0c1d2e3f4a5b";
+    s.add_number_block("mrn", b1, 101, 102, NOW).unwrap();
+    s.add_number_block("mrn", b1, 101, 102, NOW).unwrap();
+    assert!(s.add_number_block("invoice", b2, 1, 2, NOW).is_err());
+    assert_eq!(s.take_number("mrn").unwrap(), Some(Taken { block: b1.into(), n: 101 }));
+    // A block given again keeps what was taken.
+    s.add_number_block("mrn", b1, 101, 102, NOW + 1).unwrap();
+    assert_eq!(s.numbers_header().unwrap(), "mrn=102;receipt=0");
+    s.add_number_block("mrn", b2, 151, 200, NOW + 2).unwrap();
+    assert_eq!(s.numbers_left("mrn").unwrap(), 51);
+    assert_eq!(s.take_number("mrn").unwrap().unwrap().n, 102);
+    assert_eq!(s.take_number("mrn").unwrap().unwrap().n, 151);
+    assert_eq!(s.numbers_header().unwrap(), "mrn=152;receipt=0");
+    assert_eq!(s.take_number("receipt").unwrap(), None);
+    s.forget_numbers().unwrap();
+    assert_eq!(s.numbers_left("mrn").unwrap(), 0);
+}

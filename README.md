@@ -2,6 +2,22 @@
 
 The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the Store signs the MSIX, so Smart App Control lets it run).
 
+- **Start like the website** (welcome page + MED account sign-in): the app opens on the website's landing page (hero, the four
+  chapters, "designed for the night shift") with "تسجيل الدخول" and the shared-computer way in. Sign-in is the website's: email
+  and password, then the two-step code (`POST /api/sync/v1/start`, ops signin / verify / refresh / signout, the web's throttles).
+  On a computer that is not linked yet, a hospital account with `admin.devices.manage` links it right there (op `roles`, then
+  `link`: the server makes and spends a one-time pairing code with identity.start_device_pairing / finish_device_pairing, so no SQL
+  is needed); anyone else is asked for a link code. Once in, the account's access token is the credential for every gateway call
+  (`Authorization: Account <token>` next to `X-Med-Device`; `server/gateway-who.ts` checks two-step, the reset floor and that the
+  person is a member of the device's hospital), so the administration sections need no second sign-in. The tokens stay in memory
+  only and end on signing out or closing the app. A hash of the password (Argon2id, table `offline_accounts`) is kept for 72 hours
+  for offline sign-in; when the hospital answers again the app signs in with the password held in memory and asks for the two-step
+  code (`needsCode`) before sending the person's records. The name-and-code sign-in stays for shared ward computers.
+  The website's other two ways in work too: **phone** (ops `phone_send` / `phone_verify`, SMS code to a number that already has an
+  account, the web's SMS limits) and **Google**: the app makes a PKCE pair, listens on 127.0.0.1 (random port), and opens
+  `/api/sync/v1/start/google?port&state&challenge` in the person's browser; Google returns to `/start/google/done`, which hands the
+  code to the listener; the app then sends op `google` with the code and its verifier. Supabase Auth must allow the redirect URL
+  `<site>/api/sync/v1/start/google/done` (covered by a `<site>/**` entry). No offline sign-in after phone or Google (no password).
 - **Phase 0** proved the Store install with Smart App Control on, and local storage inside the MSIX package.
 - **Phase 1** links the computer to a hospital and lets staff sign in by name and code through the hospital's
   sync gateway (`apps/hospital/src/app/api/sync/v1`).
@@ -114,6 +130,31 @@ The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the
     received", post (a mismatch needs approval and a reason), void; paying suppliers with withholding tax and refunds from them
     (amounts per invoice travel as `a_<invoice id without hyphens>`); ageing; payments and refunds with voiding; withholding tax
     by month and paying it to the tax office. Returns to the supplier sit on the purchase order in the stores section.
+  - **Laboratory settings and critical values** (`online-lab.js`, `/online/lab`, `dept-ops.ts` + `phase2-run.ts` shared with the
+    web): the test list by category (result lines and normal ranges, add a test with its lines, stop or restart one); critical
+    values per branch with the notification log (record a notification with read-back, escalate, acknowledge with what was done);
+    result corrections (request, second-person review, clinicians' acknowledgement); critical limits and the notification target.
+    A new test's lines travel as `l<n>_code`, `l<n>_name`… and are joined into the web form's list by `linesOf`. Limits are refused
+    to a code session by the database, so the app sets them with the full account. Samples and results stay in the offline lab.
+  - **Controlled medicines** (`online-controlled.js`, `/online/controlled`, `pharmacy-safety-ops.ts` shared with the web): the
+    dispenses waiting for a second person (witness, decline with a reason, or withdraw your own) and the controlled drug register
+    per branch and period, with each medicine's movement, the stock on hand (a mismatch is marked) and its lines with the running
+    balance, who entered and who witnessed. Never offline: a controlled dispense is witnessed live only.
+  - **Physician licences** (`online-licences.js`, `/online/licences`, phase2-run.ts `credential.*` ops, full account only because
+    these are admin.* permissions): the rule of which operations need a hospital-verified licence, the review queue, licences
+    expiring within 60 days, add/edit/send/review/approve/reject/suspend/reinstate/renew, history, and emergency exceptions.
+    Documents (PDF/JPEG/PNG/WebP up to 3 MB) are added through `/online/licencedoc` (`credentials-doc-ops.ts`, shared with the web);
+    pressing a document's name saves it to Downloads (`licence_document` command, `/online/licencefile`, audited opening, first bytes checked).
+  - **Print identity** (`online-print.js`, `/online/print`, `print-profile-ops.ts` shared with the web, full account): the logo
+    (shrunk in the app like on the web and sent as base64, at most 300 KB), header mode and letterhead margins, name and contact,
+    paper size and heading colour, for the hospital and per branch (empty fields inherit), with a live preview.
+  - **Print templates** (`online-templates.js`, `/online/templates`, `print-template-ops.ts` shared with the web, full account): the design of
+    each kind of paper (fonts, colours, header, tables, parts, paper and margins) for the hospital or one branch, save for one paper or
+    all, reset, with an approximate preview. The website still draws the real paper.
+  - **Training guides** (`online-training.js`, `/online/training`, read-only, no hospital data): one guide per job with the
+    screens it uses (only modules this hospital has), steps, safety rules and a first-day checklist.
+  - **Subscription** (`online-subscription.js`, `/online/subscription`, read-only): plan, end date, monthly prices and the payments
+    the hospital reported with their status. Paying and reporting a payment stay on the website: the app takes no payments.
   - **Reports and audit log** (`online-reports.js`, `/online/reports` + `/online/audit`, read-only except the chain check):
     activity (visits per day, lab, pharmacy, billing, closed visits without an invoice over 7/30/90 days), the morning report
     (overnight totals, beds, appointments and lab, money, stock and alerts) and the Ministry of Health monthly report (ICD-10
@@ -134,7 +175,14 @@ The MED desktop app, built with Tauri 2, installed from the Microsoft Store (the
     (`Gateway.online_download`: written as it arrives through a `.part` file, kept only when complete and starting with `MEDBAK`;
     never overwrites). The password encrypts the file on the server and is kept nowhere. The opening tool is on the website.
   - **Import** (`/online/import`, `import-ops.ts` shared with the web): the app sends the .xlsx / .csv file (up to 3 MB) and the
-    server reads it with the website's own reader, then previews and imports exactly as the web. Templates and larger files: website.
+    server reads it with the website's own reader, then previews and imports exactly as the web. Empty templates (Excel or CSV,
+    `/online/importtemplate`, the same file as the web via `import-template.ts`) are saved to Downloads by the `import_template`
+    command, checked by their first bytes. Larger files: website.
+- **Open a backup** (`backup-reader.js`, no internet needed): the website's backup reader rebuilt as an app screen. The .medbak file is
+  decrypted on this computer with Web Crypto (PBKDF2-SHA256, AES-256-GCM with the prefix as additional data, gzip JSON lines), checked
+  for completeness, and each table saved as CSV (formula-safe) or JSON to Downloads by the `save_export` command. Nothing is sent or kept.
+- **Clear network errors**: a failed request names its cause (the HTTP status, a secure-connection/TLS problem, a redirect) instead of a
+  generic error; TLS and other network failures still fall back to offline sign-in.
 - **Offline sign-in**: after a person signs in with the internet using their own code, an Argon2id hash of the code (never the
   code) is kept in the encrypted database for 72 hours. Without the internet the names screen lists those people, and the code
   is checked against the hash: 5 wrong codes lock that person on this computer for 15 minutes, even across restarts. Records
@@ -147,6 +195,43 @@ How it is linked: on the website, the hospital account (two-step session) opens 
 and duration, and gets a 10-character code that works once within 10 minutes (migration 7200). The code is typed into the app, which
 receives its own device token. The token is kept in Windows Credential Manager and never reaches the screens; a person's code
 session is kept in memory only, so closing the app signs them out. Plan: `/mnt/project-files/native-app/MED-desktop-app-plan.md`.
+
+## The website itself inside the app (owner's decision, Dec 6)
+
+While the hospital can be reached the window shows the real website, every section as on the web. After an online sign-in in the app
+the app asks for a ticket (`POST /api/sync/v1/start` op `site`) and its page posts it to `/api/sync/v1/start/site`, which opens a NEW
+website session for the same person (Supabase admin `generate_link`, never e-mailed; needs `SUPABASE_SERVICE_ROLE_KEY`). The app's
+own tokens never reach the site, so the two sessions never end each other. Accounts with two-step verification type the code once
+on the website. Only the app's page may post a ticket (Origin `http://tauri.localhost` / `tauri://localhost`); a ticket lasts 2
+minutes. Remote pages get no app commands. Navigation is limited to the app, the website, Google and Supabase; other links open in the
+browser. Every 10 seconds the app checks that the website answers; when it does not, the window comes back to the app's own screens
+(`index.html#offline`). A small "شاشات الطوارئ" button on website pages returns to them too.
+
+## Computers of one hospital, without the internet (phase 4)
+
+While the internet is down, computers of the same hospital show each other what was recorded on them, over the hospital's own
+network, so the ward computer sees the vital signs the emergency computer took.
+
+- The key: every downtime copy brings the hospital's LAN keys (`lan` in GET /api/sync/v1/snapshot, made by
+  apps/hospital/src/server/lan-key.ts: an HMAC of the hospital id and the week with a server secret, `HOSPITAL_LAN_SECRET`, else the
+  database URL). This week's and last week's; kept in the encrypted database. A computer that was not online for two weeks has no
+  valid key and takes no part.
+- Finding: a UDP broadcast on port 47800 every 5 seconds (`MEDLAN1`, week, a tag of the hospital made from the key, a random id of
+  this computer, its TCP port, an HMAC). Only addresses of a private network are heard or answered.
+- Asking: TCP, one sealed frame each way (ChaCha20-Poly1305 with the week's key; the direction is authenticated). A computer answers
+  only with events recorded ON IT in the last 72 hours, 200 at a time, never a token and never another computer's events.
+- Showing: kept in `peer_events` (72 hours) and shown on the patient list ("من أجهزة أخرى"), only for patients, visits and orders that
+  the signed-in person's own copy holds. They are never sent to the hospital from a peer: each computer sends its own.
+- Windows asks once whether MED may use the private network (Windows Firewall); allow it on private networks.
+
+## Real file and receipt numbers without the internet (migration 8400)
+
+Each computer holds blocks of 50 numbers taken from the hospital's own counters (file numbers and receipts), given with the downtime
+copy (`numbers` in GET /api/sync/v1/snapshot; the app says its next number in `X-Med-Numbers`). A new patient or a payment made
+offline takes the next one at once (`record_numbered`), so the number printed or told to the patient is the real one. The hospital
+checks it again on arrival and gives its own next number if it is not free any more (the message says so). A new block comes when
+fewer than 10 are left, at most 6 a day per computer. Unused numbers of a block stay a gap; `offline.number_blocks` shows which
+computer held them. Before 8400 is run the app gives temporary numbers as before.
 
 ## Layout
 

@@ -12,6 +12,11 @@
 //!   (never the code), for `OFFLINE_SIGN_IN_TTL_MS`. Without the internet they can sign in against it; 5 wrong codes lock them out
 //!   on this computer for 15 minutes, and the count survives a restart.
 
+mod numbers;
+mod peers;
+pub use numbers::Taken;
+pub use peers::{PeerDevice, PeerRecord, SharedEvent, PEER_TTL_MS, SHARE_BATCH};
+
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -151,6 +156,18 @@ create table if not exists offline_people (
   locked_until integer not null default 0
 );
 
+-- Who may sign in with their MED account (email and password) on this computer without the internet: an Argon2id hash of the
+-- password (PHC string), never the password, keyed by the email in lower case.
+create table if not exists offline_accounts (
+  email        text primary key,
+  person       text not null,
+  name         text not null,
+  pin_hash     text not null,
+  saved_at     integer not null,
+  failures     integer not null default 0,
+  locked_until integer not null default 0
+);
+
 -- The last downtime copy: one row, for one person.
 create table if not exists snapshot (
   one      integer primary key check (one = 1),
@@ -171,6 +188,8 @@ impl Store {
         }
         db.execute_batch("pragma journal_mode = wal; pragma synchronous = full; pragma foreign_keys = on;")?;
         db.execute_batch(SCHEMA)?;
+        db.execute_batch(peers::PEER_SCHEMA)?;
+        db.execute_batch(numbers::NUMBERS_SCHEMA)?;
         Ok(Self { db })
     }
 
@@ -325,17 +344,43 @@ pub enum OfflineCheck {
     Unknown,
 }
 
+/// The two kinds of offline sign-in share one check: a name-and-code person (by id) or a MED account (by email).
+#[derive(Clone, Copy)]
+enum Secret {
+    Pin,
+    Account,
+}
+
+impl Secret {
+    fn table(self) -> &'static str {
+        match self { Secret::Pin => "offline_people", Secret::Account => "offline_accounts" }
+    }
+    fn key(self) -> &'static str {
+        match self { Secret::Pin => "person", Secret::Account => "email" }
+    }
+}
+
+fn hash_secret(secret: &str) -> Result<String> {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let mut raw = [0u8; 16];
+    getrandom::fill(&mut raw).map_err(|_| StoreError::Invalid("random"))?;
+    let salt = SaltString::encode_b64(&raw).map_err(|_| StoreError::Invalid("salt"))?;
+    Ok(argon2::Argon2::default().hash_password(secret.as_bytes(), &salt).map_err(|_| StoreError::Invalid("hash"))?.to_string())
+}
+
+/// An email as the offline table keys it.
+fn email_key(email: &str) -> Option<String> {
+    let e = email.trim().to_lowercase();
+    (e.len() >= 3 && e.len() <= 320 && e.contains('@') && !e.contains(char::is_whitespace)).then_some(e)
+}
+
 impl Store {
     /// Remembers `person`'s own code for offline sign-in (after the hospital accepted it). Replaces an older code and clears the count.
     pub fn remember_pin(&self, person: &str, name: &str, pin: &str, now_ms: i64) -> Result<()> {
-        use argon2::password_hash::{PasswordHasher, SaltString};
         if uuid::Uuid::parse_str(person).is_err() || pin.len() != 6 || !pin.bytes().all(|b| b.is_ascii_digit()) {
             return Err(StoreError::Invalid("offline sign-in"));
         }
-        let mut raw = [0u8; 16];
-        getrandom::fill(&mut raw).map_err(|_| StoreError::Invalid("random"))?;
-        let salt = SaltString::encode_b64(&raw).map_err(|_| StoreError::Invalid("salt"))?;
-        let hash = argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).map_err(|_| StoreError::Invalid("hash"))?.to_string();
+        let hash = hash_secret(pin)?;
         self.db.execute(
             "insert into offline_people (person, name, pin_hash, saved_at) values (?1, ?2, ?3, ?4)
              on conflict (person) do update set name = excluded.name, pin_hash = excluded.pin_hash, saved_at = excluded.saved_at,
@@ -345,35 +390,72 @@ impl Store {
         Ok(())
     }
 
+    /// Remembers a MED account for offline sign-in, after the hospital accepted its email, password and two-step code. Only a hash
+    /// of the password is kept. Replaces an older one and clears the count.
+    pub fn remember_account(&self, email: &str, person: &str, name: &str, password: &str, now_ms: i64) -> Result<()> {
+        let key = email_key(email).ok_or(StoreError::Invalid("offline sign-in"))?;
+        if uuid::Uuid::parse_str(person).is_err() || password.is_empty() || password.len() > 1024 {
+            return Err(StoreError::Invalid("offline sign-in"));
+        }
+        let hash = hash_secret(password)?;
+        self.db.execute(
+            "insert into offline_accounts (email, person, name, pin_hash, saved_at) values (?1, ?2, ?3, ?4, ?5)
+             on conflict (email) do update set person = excluded.person, name = excluded.name, pin_hash = excluded.pin_hash,
+               saved_at = excluded.saved_at, failures = 0, locked_until = 0",
+            params![key, person, name, hash, now_ms],
+        )?;
+        Ok(())
+    }
+
     /// Checks a code without the internet. Every wrong code is counted before the answer, in the database.
     pub fn check_pin(&self, person: &str, pin: &str, now_ms: i64) -> Result<OfflineCheck> {
+        Ok(self.check_secret(Secret::Pin, person, pin, now_ms)?.0)
+    }
+
+    /// Checks a MED account's email and password without the internet; with `Ok`, also the person's id. Counted like a code.
+    pub fn check_account(&self, email: &str, password: &str, now_ms: i64) -> Result<(OfflineCheck, Option<String>)> {
+        let Some(key) = email_key(email) else { return Ok((OfflineCheck::Unknown, None)) };
+        let (check, person) = self.check_secret(Secret::Account, &key, password, now_ms)?;
+        Ok(if matches!(check, OfflineCheck::Ok { .. }) { (check, person) } else { (check, None) })
+    }
+
+    /// One MED account may no longer sign in offline (the hospital refused its password, or ended its access).
+    pub fn forget_account(&self, email: &str) -> Result<()> {
+        if let Some(key) = email_key(email) {
+            self.db.execute("delete from offline_accounts where email = ?1", [key])?;
+        }
+        Ok(())
+    }
+
+    fn check_secret(&self, kind: Secret, key: &str, secret: &str, now_ms: i64) -> Result<(OfflineCheck, Option<String>)> {
         use argon2::password_hash::{PasswordHash, PasswordVerifier};
-        let row: Option<(String, String, i64, i64, i64)> = self.db
-            .query_row("select name, pin_hash, saved_at, failures, locked_until from offline_people where person = ?1", [person],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        let (t, k) = (kind.table(), kind.key());
+                let row: Option<(String, String, String, i64, i64, i64)> = self.db
+            .query_row(&format!("select person, name, pin_hash, saved_at, failures, locked_until from {t} where {k} = ?1"), [key],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
             .optional()?;
-        let Some((name, hash, saved, failures, locked_until)) = row else { return Ok(OfflineCheck::Unknown) };
+        let Some((who, name, hash, saved, failures, locked_until)) = row else { return Ok((OfflineCheck::Unknown, None)) };
         if now_ms - saved > OFFLINE_SIGN_IN_TTL_MS || saved - now_ms > OFFLINE_SIGN_IN_TTL_MS {
-            self.db.execute("delete from offline_people where person = ?1", [person])?;
-            return Ok(OfflineCheck::Unknown);
+            self.db.execute(&format!("delete from {t} where {k} = ?1"), [key])?;
+            return Ok((OfflineCheck::Unknown, None));
         }
         if locked_until > now_ms {
-            return Ok(OfflineCheck::Locked { until_ms: locked_until });
+            return Ok((OfflineCheck::Locked { until_ms: locked_until }, None));
         }
         let failures = if locked_until > 0 { 0 } else { failures };
         let parsed = PasswordHash::new(&hash).map_err(|_| StoreError::Invalid("stored hash"))?;
-        if argon2::Argon2::default().verify_password(pin.as_bytes(), &parsed).is_ok() {
-            self.db.execute("update offline_people set failures = 0, locked_until = 0 where person = ?1", [person])?;
-            return Ok(OfflineCheck::Ok { name });
+        if argon2::Argon2::default().verify_password(secret.as_bytes(), &parsed).is_ok() {
+            self.db.execute(&format!("update {t} set failures = 0, locked_until = 0 where {k} = ?1"), [key])?;
+            return Ok((OfflineCheck::Ok { name }, Some(who)));
         }
         let failures = failures + 1;
         if failures >= OFFLINE_MAX_FAILURES {
             let until = now_ms + OFFLINE_LOCK_MS;
-            self.db.execute("update offline_people set failures = 0, locked_until = ?2 where person = ?1", params![person, until])?;
-            return Ok(OfflineCheck::Locked { until_ms: until });
+            self.db.execute(&format!("update {t} set failures = 0, locked_until = ?2 where {k} = ?1"), params![key, until])?;
+            return Ok((OfflineCheck::Locked { until_ms: until }, None));
         }
-        self.db.execute("update offline_people set failures = ?2, locked_until = 0 where person = ?1", params![person, failures])?;
-        Ok(OfflineCheck::Wrong { left: OFFLINE_MAX_FAILURES - failures })
+        self.db.execute(&format!("update {t} set failures = ?2, locked_until = 0 where {k} = ?1"), params![key, failures])?;
+        Ok((OfflineCheck::Wrong { left: OFFLINE_MAX_FAILURES - failures }, None))
     }
 
     /// The people who may sign in without the internet now (id, name), by name.
@@ -391,7 +473,7 @@ impl Store {
 
     /// The device was unlinked: nobody may sign in offline any more, and the downtime copy goes too. Recorded events stay.
     pub fn forget_people(&self) -> Result<()> {
-        self.db.execute_batch("delete from offline_people; delete from snapshot;")?;
+        self.db.execute_batch("delete from offline_people; delete from offline_accounts; delete from snapshot;")?;
         Ok(())
     }
 }

@@ -4,7 +4,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var tauri = window.__TAURI__;
-  var views = ["v-pair", "v-names", "v-pin", "v-newpin", "v-home", "v-vitals", "v-dose", "v-note", "v-fluid", "v-tasks", "v-assess", "v-triage", "v-collect", "v-lab", "v-results", "v-pharmacy", "v-dispense", "v-order", "v-imaging", "v-study", "v-blood", "v-tx", "v-theatre", "v-case", "v-ack", "v-icu", "v-icuf", "v-newp", "v-birth", "v-ward", "v-cash", "v-pay", "v-stores", "v-issue", "v-recv", "v-reports"];
+  var views = ["v-welcome", "v-signin", "v-phone", "v-code", "v-linkme", "v-pair", "v-names", "v-pin", "v-newpin", "v-home", "v-vitals", "v-dose", "v-note", "v-fluid", "v-tasks", "v-peers", "v-assess", "v-triage", "v-collect", "v-lab", "v-results", "v-pharmacy", "v-dispense", "v-order", "v-imaging", "v-study", "v-blood", "v-tx", "v-theatre", "v-case", "v-ack", "v-icu", "v-icuf", "v-newp", "v-birth", "v-ward", "v-cash", "v-pay", "v-stores", "v-issue", "v-recv", "v-reports"];
   var chosen = null;
 
   var WORDS = {
@@ -24,9 +24,23 @@
     disk: "تعذّرت كتابة الملف على هذا الكمبيوتر: تأكد من وجود مساحة كافية في مجلد التنزيلات.",
     other_person: "هذا الحساب لشخص آخر غير الذي دخل برمزه على هذا الكمبيوتر.",
     code: "رمز التحقق غير صحيح.",
+    wrong_password: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    no_link: "حسابك لا يملك صلاحية ربط الأجهزة في هذا المستشفى.",
+    enroll: "فعّل التحقق بخطوتين لحسابك من الموقع أولًا، ثم ادخل هنا.",
+    phone: "أدخل رقم جوال صحيحًا للدولة المختارة.",
+    phone_unknown: "لا يوجد حساب بهذا الرقم. الدخول لا ينشئ حسابًا جديدًا.",
+    unavailable: "طريقة الدخول هذه غير مفعّلة بعد. استعمل البريد وكلمة المرور.",
+    sms_code: "رمز الرسالة غير صحيح أو انتهت مدته.",
+    google: "لم يكتمل الدخول عبر Google. حاول مرة أخرى.",
     failed: "حدث خطأ. حاول مجددًا."
   };
 
+  var NET = {
+    tls: "تعذّر الاتصال الآمن بالمستشفى (شهادة الأمان). غالبًا برنامج حماية يفحص الاتصالات أو VPN أو بروكسي، أو تاريخ الكمبيوتر وساعته غير صحيحين.",
+    redirect: "حوّل شيءٌ على الشبكة الطلب إلى عنوان آخر. تحقّق من البروكسي أو شبكة المؤسسة.",
+    body: "انقطع ردّ المستشفى قبل أن يكتمل. حاول مجددًا.",
+    request: "تعذّر إرسال الطلب إلى المستشفى. تحقّق من الشبكة أو برنامج الحماية، ثم حاول مجددًا."
+  };
   function say(text) { $("msg").textContent = text || ""; }
   function words(e, formatText) {
     var code = (e && e.code) || "failed";
@@ -35,6 +49,9 @@
       return "أُقفل دخولك مؤقتًا بعد 5 محاولات خاطئة" + (t ? " حتى " + t : "") + ".";
     }
     if (code === "format") return formatText;
+    // A status or failure kind the app does not expect: name it, so the cause can be found (a proxy, a security program, the server).
+    if (code === "server") return "ردّ غير متوقع من الخادم أو من برنامج بين الكمبيوتر والإنترنت (رمز " + e.status + "). حاول بعد قليل، وإذا تكرر فأرسل هذا الرمز للدعم.";
+    if (code === "network") return NET[e.kind] || NET.request;
     return WORDS[code] || WORDS.failed;
   }
   var AREAS = { "v-lab": "d-lab", "v-results": "d-lab", "v-pharmacy": "d-ph", "v-dispense": "d-ph", "v-imaging": "d-img", "v-study": "d-img", "v-blood": "d-bl", "v-tx": "d-bl", "v-theatre": "d-th", "v-case": "d-th", "v-icu": "d-icu", "v-icuf": "d-icu", "v-cash": "d-cash", "v-pay": "d-cash", "v-stores": "d-st", "v-issue": "d-st", "v-recv": "d-st", "v-reports": "d-rep" };
@@ -42,7 +59,7 @@
   function show(id) {
     views.forEach(function (v) { $(v).hidden = v !== id; });
     // Signed-in screens get the dock, the person and the sign-out button; the sign-in screens do not.
-    var inside = ["v-pair", "v-names", "v-pin", "v-newpin"].indexOf(id) < 0;
+    var inside = ["v-welcome", "v-signin", "v-phone", "v-code", "v-linkme", "v-pair", "v-names", "v-pin", "v-newpin"].indexOf(id) < 0;
     $("dock").hidden = !inside;
     $("me").hidden = !inside;
     $("signout").hidden = !inside;
@@ -84,11 +101,137 @@
 
   function render(s) {
     showWhere(s.linked && s.hospital ? s.hospital : "", s.linked ? s.device : "");
-    if (!s.linked) { show("v-pair"); return; }
+    if (s.person && s.needsCode) { $("code-lead").textContent = "عاد الاتصال بالمستشفى. اكتب رمز التحقق من تطبيق المصادقة ليُرسل ما سجّلته بدون اتصال."; show("v-code"); $("mfa").focus(); return; }
+    if (!s.person) { $("open-site").hidden = true; welcome(s); return; }
     if (s.person && s.mustChangePin) { show("v-newpin"); $("pin1").focus(); return; }
+    $("open-site").hidden = !(s.person && !s.offline && !s.mustChangePin);
     if (s.person) { $("hello").textContent = "مرحبًا " + s.person; $("me-name").textContent = s.person; $("me-av").textContent = initials(s.person); $("offline-note").hidden = !s.offline; show("v-home"); loadQueue(); loadPatients(true); return; }
     loadNames();
   }
+
+  // ---------------------------------------------------------------- welcome and sign-in with the MED account (as on the website)
+  var linkedNow = false, hospitals = [];
+  function welcome(s) {
+    linkedNow = !!s.linked;
+    $("w-desk").textContent = s.linked ? "جهاز القسم: الدخول بالاسم والرمز" : "جهاز مشترك: عندي رمز ربط";
+    $("w-where").hidden = !s.linked;
+    $("w-where").textContent = s.linked ? "هذا الكمبيوتر مربوط بـ " + (s.hospital || "المستشفى") + (s.device ? " · " + s.device : "") : "";
+    show("v-welcome");
+  }
+  function home() { say(""); call("start_cancel").then(render).catch(function () { call("status").then(render); }); }
+  function afterStart(v) {
+    if (v.step === "in") {
+      $("si-pass").value = ""; say(""); render(v.status);
+      // Signed in with the internet: the website itself opens in this window (the downtime copy keeps downloading meanwhile).
+      if (v.status && v.status.person && !v.status.offline && !v.status.mustChangePin) setTimeout(openSite, 1200);
+      return;
+    }
+    if (v.step === "challenge") { $("code-lead").textContent = "اكتب الرمز من 6 أرقام الظاهر في تطبيق المصادقة على جوالك."; $("mfa").value = ""; show("v-code"); $("mfa").focus(); return; }
+    if (v.step === "enroll") { show("v-signin"); say(WORDS.enroll); return; }
+    if (v.step === "other_hospital") { show("v-signin"); say("هذا الكمبيوتر مربوط بمستشفى لا تعمل فيه. ادخل بحساب من ذلك المستشفى، أو اطلب من مسؤوله إلغاء ربط الكمبيوتر."); return; }
+    if (v.step === "link") { linkScreen(v); }
+  }
+  function linkScreen(v) {
+    hospitals = v.hospitals || [];
+    $("lm-hello").textContent = v.name ? "أهلًا " + v.name : "أول مرة على هذا الكمبيوتر";
+    var org = $("lm-org");
+    org.textContent = "";
+    hospitals.forEach(function (h) { var o = document.createElement("option"); o.value = h.id; o.textContent = h.name; org.appendChild(o); });
+    var first = hospitals.filter(function (h) { return h.canLink; })[0] || hospitals[0];
+    if (first) org.value = first.id;
+    $("lm-org-row").hidden = hospitals.length < 2;
+    show("v-linkme");
+    say("");
+    loadRoles();
+  }
+  function loadRoles() {
+    var h = hospitals.filter(function (x) { return x.id === $("lm-org").value; })[0];
+    var can = !!(h && h.canLink);
+    $("lm-fields").hidden = !can;
+    $("lm-cannot").hidden = can;
+    $("lm-go").hidden = !can;
+    if (!can) return;
+    var role = $("lm-role");
+    role.textContent = "";
+    $("lm-go").disabled = true;
+    call("start_roles", { org: h.id }).then(function (roles) {
+      roles.forEach(function (r) { var o = document.createElement("option"); o.value = r.roleId; o.textContent = r.label; role.appendChild(o); });
+      var mine = roles.filter(function (r) { return r.mine; })[0];
+      if (mine) role.value = mine.roleId;
+      $("lm-go").disabled = !roles.length;
+    }).catch(function (e) { say(words(e)); if (e && e.code === "account") home(); });
+  }
+  $("lm-org").addEventListener("change", loadRoles);
+  $("w-signin").addEventListener("click", function () { say(""); show("v-signin"); $("si-email").focus(); });
+  $("w-desk").addEventListener("click", function () { say(""); if (linkedNow) loadNames(); else { show("v-pair"); $("code").focus(); } });
+  $("si-back").addEventListener("click", home);
+  $("code-back").addEventListener("click", home);
+  $("lm-back").addEventListener("click", home);
+  $("pair-back").addEventListener("click", home);
+  $("names-back").addEventListener("click", home);
+  $("names-account").addEventListener("click", function () { say(""); show("v-signin"); $("si-email").focus(); });
+  $("lm-code").addEventListener("click", function () { call("start_cancel").catch(function () {}); say(""); show("v-pair"); $("code").focus(); });
+  $("f-signin").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var form = ev.currentTarget;
+    busy(form, true);
+    say("جارٍ الدخول…");
+    call("start_sign_in", { email: $("si-email").value, password: $("si-pass").value }).then(afterStart)
+      .catch(function (e) { $("si-pass").value = ""; say(words(e, "اكتب بريدًا إلكترونيًا صحيحًا وكلمة المرور.")); })
+      .finally(function () { busy(form, false); });
+  });
+  var COUNTRIES = ["IQ", "SA", "AE", "KW", "QA", "BH", "OM", "JO", "SY", "LB", "PS", "EG", "YE", "LY", "TN", "DZ", "MA", "SD", "TR", "IR", "GB", "DE", "SE", "US", "CA", "AU"];
+  var phoneTo = "";
+  (function () {
+    var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames(["ar"], { type: "region" }) : null;
+    COUNTRIES.forEach(function (c) { var o = document.createElement("option"); o.value = c; o.textContent = names ? names.of(c) : c; $("ph-country").appendChild(o); });
+  })();
+  function phoneStage(code) {
+    $("ph-number").hidden = code; $("ph-code").hidden = !code;
+    $("ph-num").required = !code; $("ph-otp").required = code;
+    $("ph-go").textContent = code ? "تحقّق وادخل" : "أرسل رمز التحقق";
+  }
+  $("si-phone").addEventListener("click", function () { say(""); phoneTo = ""; phoneStage(false); show("v-phone"); $("ph-num").focus(); });
+  $("ph-back").addEventListener("click", function () { if (phoneTo) { phoneTo = ""; phoneStage(false); say(""); } else { say(""); show("v-signin"); } });
+  $("f-phone").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var form = ev.currentTarget;
+    busy(form, true);
+    say("");
+    var done = function () { busy(form, false); };
+    if (!phoneTo) {
+      call("start_phone_send", { phone: $("ph-num").value, country: $("ph-country").value }).then(function (r) {
+        phoneTo = r.phone; $("ph-sent").textContent = "أرسلنا رمزًا من 6 أرقام إلى " + ltr(r.phone) + "."; $("ph-otp").value = ""; phoneStage(true); $("ph-otp").focus();
+      }).catch(function (e) { say(words(e)); }).finally(done);
+      return;
+    }
+    call("start_phone_verify", { phone: phoneTo, code: $("ph-otp").value.trim() }).then(afterStart)
+      .catch(function (e) { $("ph-otp").value = ""; say(words(e, "الرمز 6 أرقام.")); }).finally(done);
+  });
+  $("si-google").addEventListener("click", function () {
+    var b = $("si-google");
+    b.disabled = true;
+    say("فُتحت صفحة Google في المتصفح. أكمل الدخول هناك ثم ارجع إلى هنا.");
+    call("start_google").then(afterStart).catch(function (e) { say(words(e)); }).finally(function () { b.disabled = false; });
+  });
+  $("f-code").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var form = ev.currentTarget;
+    busy(form, true);
+    say("");
+    call("start_verify", { code: $("mfa").value.trim() }).then(afterStart)
+      .catch(function (e) { $("mfa").value = ""; say(words(e)); if (e && e.code === "account") call("status").then(render); })
+      .finally(function () { busy(form, false); });
+  });
+  $("f-linkme").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var form = ev.currentTarget, hours = form.querySelector("input[name=lm-hours]:checked");
+    busy(form, true);
+    say("جارٍ ربط هذا الكمبيوتر…");
+    call("start_link", { org: $("lm-org").value, role: $("lm-role").value, hours: Number(hours ? hours.value : 8760) }).then(afterStart)
+      .catch(function (e) { say(words(e)); if (e && e.code === "account") home(); })
+      .finally(function () { busy(form, false); });
+  });
 
   function showQueue(q) {
     var c = q.counts || {};
@@ -162,6 +305,7 @@
   }
 
   function showPatients(r) {
+    lastPatients = r;
     snap = r && r.snapshot;
     mergeLocal();
     $("p-new").hidden = !regBranches().length;
@@ -177,7 +321,7 @@
     list.textContent = "";
     if (!snap) { $("p-note").textContent = ""; list.appendChild(el("p", "sx-empty", "لا توجد قائمة مرضى محفوظة على هذا الكمبيوتر بعد. تُنزَّل عند توفر الاتصال.")); return; }
     var all = rows();
-    $("p-note").textContent = "القائمة محفوظة مشفرة على هذا الكمبيوتر، آخر تحديث " + clock(r.savedAt) + "." + (snap.truncated ? " القائمة مقطوعة عند الحد الأقصى." : "");
+    $("p-note").textContent = "القائمة محفوظة مشفرة على هذا الكمبيوتر، آخر تحديث " + clock(r.savedAt) + "." + (snap.truncated ? " القائمة مقطوعة عند الحد الأقصى." : "") + lanNote;
     if (!all.length) { list.appendChild(el("p", "sx-empty", "لا يوجد مرضى منوّمون أو زيارات مسجّلة اليوم.")); return; }
     var ul = null, last = null;
     all.forEach(function (row) {
@@ -205,6 +349,8 @@
       if (row.care && row.encounterId) acts.appendChild(action("سوائل", function () { openFluid(row, p); }, "fluid"));
       if (row.care && row.encounterId) acts.appendChild(action("تقييم", function () { openAssess(row, p); }, "assess"));
       if (row.care && row.tasks && row.tasks.length) acts.appendChild(action("المهام (" + openTasks(row).length + ")", function () { showTasks(row, p); }, "tasks"));
+      var fromPeers = peersOf(row, p);
+      if (fromPeers.length) acts.appendChild(action("من أجهزة أخرى (" + fromPeers.length + ")", function () { showPeers(row, p); }, "hub"));
       if (row.edCare && row.ed && row.ed.level && !row.ed.seen) acts.appendChild(action("بدء الرعاية", function () { openWard(row, p, "care"); }, "bed"));
       if (row.edCare && row.ed && row.ed.seen) acts.appendChild(action("قرار", function () { openWard(row, p, "decision"); }));
       if (row.bedsRight && row.inp && row.encounterId && freeBedsOf(row).some(function (x) { return !goneHere[x.id]; })) acts.appendChild(action(row.bed ? "نقل سرير" : "سرير", function () { openWard(row, p, "bed"); }, "bed"));
@@ -936,9 +1082,11 @@
     if (g) payload.given = g; if (f) payload.family = f; if (birth) payload.birth = birth; if (mob) payload.mobile = mob;
     var form = ev.currentTarget, name = unid && !g && !f ? "مجهول الهوية" : [g, f].filter(Boolean).join(" ");
     busy(form, true);
-    call("record_event", { kind: "patient_register", subject: branchId, payload: payload })
-      .then(function () {
-        localPatients[pid] = { id: pid, name: name, mrn: "يُعطى عند الإرسال", sex: sx, birthDate: birth, allergies: null, meds: null };
+    var fileNo = null;
+    call("record_numbered", { kind: "patient_register", subject: branchId, payload: payload })
+      .then(function (rec) {
+        fileNo = rec && rec.number ? String(rec.number) : null;
+        localPatients[pid] = { id: pid, name: name, mrn: fileNo || "يُعطى عند الإرسال", sex: sx, birthDate: birth, allergies: null, meds: null };
         if (!toEd) return null;
         return call("record_event", { kind: "ed_arrival", subject: branchId, payload: { encounter_id: eid, patient_id: pid, complaint: cmp, arrival: $("np-arr").value } })
           .then(function () {
@@ -949,7 +1097,7 @@
         mergeLocal();
         saved();
         loadPatients(false);
-        say("✓ سُجّل " + name + (toEd ? " ووصل إلى الطوارئ" : "") + " على هذا الكمبيوتر، ويُرسل للمستشفى عند توفر الاتصال.");
+        say("✓ سُجّل " + name + (fileNo ? " برقم الملف " + ltr(fileNo) : "") + (toEd ? " ووصل إلى الطوارئ" : "") + " على هذا الكمبيوتر، ويُرسل للمستشفى عند توفر الاتصال.");
       })
       .catch(function (e) { $("np-err").textContent = words(e); if (e && e.code === "ended") call("status").then(render); })
       .finally(function () { busy(form, false); });
@@ -1727,7 +1875,71 @@
 
   $("ds-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
 
+  // ---------------------------------------------------------------- other computers on the hospital network (phase 4)
+  // While the internet is down, computers of the same hospital read each other's records over the hospital's own network. They are
+  // shown here to look at; each computer sends only its own records to the hospital.
+  var lastPatients = null, peerRecs = [], lanNote = "";
+  var PEER_KIND = { vitals: "علامات حيوية", dose: "جرعة دواء", note: "ملاحظة", fluid: "سوائل", task_done: "مهمة تمّت", assessment: "تقييم تمريضي",
+    triage: "فرز", check_in: "تسجيل وصول", specimen_collect: "سحب عينة", lab_results: "نتيجة تحليل", dispense: "صرف دواء", rx: "وصفة",
+    lab_order: "طلب تحليل", order: "طلب", order_cancel: "إلغاء طلب", imaging_done: "أشعة أُجريت", imaging_not_done: "أشعة لم تُجرَ",
+    imaging_report: "تقرير أشعة", transfusion_obs: "مراقبة نقل دم", transfusion_end: "انتهاء نقل دم", transfusion_reaction: "تفاعل نقل دم",
+    theatre_checklist: "قائمة سلامة العمليات", theatre_stage: "مرحلة عملية", anaesthesia_chart: "تخدير", anaesthesia_stage: "مرحلة تخدير",
+    recovery_score: "إفاقة", ews_obs: "إنذار مبكر", ews_ack: "استجابة لإنذار", icu_vent: "تنفس اصطناعي", icu_handover: "تسليم عناية",
+    patient_register: "مريض جديد", ed_arrival: "وصول طوارئ", birth: "ولادة", bed_move: "نقل سرير", ed_care: "بدء رعاية طوارئ",
+    ed_decision: "قرار طوارئ", discharge: "خروج", appt_no_show: "غياب عن موعد", appt_cancel: "إلغاء موعد", payment: "دفعة", stock_issue: "صرف مخزون", po_receive: "استلام توريد" };
+  var PEER_FIELD = { systolic: "الانقباضي", diastolic: "الانبساطي", pulse: "النبض", resp_rate: "التنفس", temp_c: "الحرارة", spo2: "الأكسجين", pain: "الألم",
+    note: "ملاحظة", outcome: "النتيجة", dose: "الجرعة", text: "النص", volume_ml: "الحجم (مل)", level: "المستوى", complaint: "الشكوى", amount: "المبلغ" };
+  function subjectsOf(row, p) {
+    var set = {};
+    [row.patientId, row.encounterId, row.appointmentId].forEach(function (x) { if (x) set[x] = true; });
+    (p.meds || []).forEach(function (m) { if (m.id) set[m.id] = true; });
+    (row.tasks || []).forEach(function (t) { if (t.id) set[t.id] = true; });
+    return set;
+  }
+  function peersOf(row, p) { var set = subjectsOf(row, p); return peerRecs.filter(function (r) { return set[r.subject]; }); }
+  function peerSummary(payload) {
+    if (!payload || typeof payload !== "object") return "";
+    return Object.keys(payload).filter(function (k) { var v = payload[k]; return v !== null && v !== "" && (typeof v === "string" || typeof v === "number" || typeof v === "boolean"); })
+      .slice(0, 8).map(function (k) { var v = payload[k]; return (PEER_FIELD[k] || k) + ": " + (v === true ? "نعم" : v === false ? "لا" : String(v).slice(0, 120)); }).join(" · ");
+  }
+  function showPeers(row, p) {
+    current = row;
+    header("pr", "من أجهزة أخرى", row, p);
+    var ul = $("pr-list");
+    ul.textContent = "";
+    peersOf(row, p).forEach(function (r) {
+      var li = el("li", "sx-li"), main = el("div", "sx-li-main");
+      main.appendChild(el("span", "sx-li-t", PEER_KIND[r.kind] || r.kind));
+      main.appendChild(el("span", "sx-li-s", clock(r.deviceTime) + " · " + (r.personName || "—") + " · جهاز " + (r.deviceName || "—")));
+      var sum = peerSummary(r.payload);
+      if (sum) main.appendChild(el("span", "sx-li-s", sum));
+      li.appendChild(main);
+      var b = el("span", "sx-badge", "من جهاز آخر");
+      var acts = el("div", "sx-li-acts");
+      acts.appendChild(b);
+      li.appendChild(acts);
+      ul.appendChild(li);
+    });
+    say("");
+    show("v-peers");
+  }
+  $("pr-back").addEventListener("click", function () { current = null; say(""); show("v-home"); });
+  function loadPeers() {
+    call("lan_status").then(function (s) {
+      var note = !s || !s.active ? "" : s.nearby ? " شبكة المستشفى: " + s.nearby + (s.nearby === 1 ? " جهاز قريب." : " أجهزة قريبة.") : "";
+      call("peer_records").then(function (list) {
+        list = list || [];
+        var changed = list.length !== peerRecs.length || note !== lanNote || (list[0] && peerRecs[0] && list[0].id !== peerRecs[0].id);
+        peerRecs = list;
+        lanNote = note;
+        if (changed && lastPatients && !$("v-home").hidden) showPatients(lastPatients);
+      }).catch(function () {});
+    }).catch(function () {});
+  }
+  setInterval(function () { if (!$("v-home").hidden) loadPeers(); }, 20000);
+
   function loadPatients(fetchToo) {
+    loadPeers();
     call("patients").then(showPatients).catch(function () {});
     if (fetchToo) call("refresh_patients").then(showPatients).catch(function () {});
   }
@@ -1923,11 +2135,12 @@
     if ($("py-ref").value.trim()) payload.reference = $("py-ref").value.trim();
     var form = ev.currentTarget;
     busy(form, true);
-    call("record_event", { kind: "payment", subject: x.id, payload: payload })
-      .then(function (id) {
+    call("record_numbered", { kind: "payment", subject: x.id, payload: payload })
+      .then(function (rec) {
         paidHere[x.id] = (paidHere[x.id] || 0) + amt;
         showCash();
-        say("✓ إيصال مؤقت " + ltr(String(id || "").slice(0, 8).toUpperCase()) + ": " + money(amt, x.currency) + " " + METHOD[payload.method] + ". رقم الإيصال الحقيقي يصل عند الإرسال.");
+        if (rec && rec.number) say("✓ إيصال رقم " + ltr(String(rec.number)) + ": " + money(amt, x.currency) + " " + METHOD[payload.method] + ". يُرسل للمستشفى عند توفر الاتصال.");
+        else say("✓ إيصال مؤقت " + ltr(String((rec && rec.id) || "").slice(0, 8).toUpperCase()) + ": " + money(amt, x.currency) + " " + METHOD[payload.method] + ". رقم الإيصال الحقيقي يصل عند الإرسال.");
         loadQueue();
         call("sync_now").then(showQueue).catch(function () {});
       })
@@ -2183,6 +2396,24 @@
       if (dock && DOCK.indexOf(dock) < 0) DOCK.push(dock);
     }
   };
+
+  // ---------------------------------------------------------------- the website itself, inside this window (online)
+  function openSite() {
+    var b = $("open-site");
+    b.disabled = true;
+    say("يفتح الموقع…");
+    call("open_site").then(function (r) {
+      if (r.ticket) {
+        var f = document.createElement("form");
+        f.method = "POST"; f.action = r.url; f.hidden = true;
+        var i = document.createElement("input");
+        i.type = "hidden"; i.name = "ticket"; i.value = r.ticket;
+        f.appendChild(i); document.body.appendChild(f); f.submit();
+      } else location.href = r.url;
+    }).catch(function (e) { b.disabled = false; say(e && e.code === "offline" ? "لا يوجد اتصال بالمستشفى الآن. تعمل شاشات الطوارئ على هذا الكمبيوتر." : words(e)); });
+  }
+  $("open-site").addEventListener("click", openSite);
+  if (location.hash === "#offline") say("انقطع الاتصال بالمستشفى، فرجع التطبيق إلى شاشات الطوارئ. ما تسجّله هنا يُحفظ ويُرسل عند عودة الاتصال.");
 
   call("status").then(render).catch(function () { say(WORDS.failed); });
   if (tauri.app && tauri.app.getVersion) tauri.app.getVersion().then(function (v) { $("ver").textContent = v; });
