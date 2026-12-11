@@ -194,6 +194,12 @@ fn on_error(app: &tauri::AppHandle, state: &AppState, e: SyncError) -> SyncError
     e
 }
 
+/// The plan prices for the welcome page; the page keeps the last answer for when there is no internet.
+#[tauri::command]
+async fn public_prices(state: State<'_, AppState>) -> Result<serde_json::Value, SyncError> {
+    state.gateway.prices().await
+}
+
 #[tauri::command]
 fn status(app: tauri::AppHandle, state: State<'_, AppState>) -> Status {
     status_of(&app, &state)
@@ -1064,7 +1070,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![status, pair, roster, sign_in, change_pin, sign_out, queue_status, record_event, sync_now, patients, refresh_patients, online_read, online_write,
             backup_download, import_template, licence_document, save_export, account_status, account_sign_in, account_verify, account_sign_out,
             start_sign_in, start_verify, start_roles, start_link, start_cancel, start_phone_send, start_phone_verify, start_google,
-            lan_sync::lan_status, lan_sync::peer_records, record_numbered, site::open_site])
+            lan_sync::lan_status, lan_sync::peer_records, record_numbered, site::open_site, public_prices])
         .run(tauri::generate_context!())
         .expect("MED could not start");
 }

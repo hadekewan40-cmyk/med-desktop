@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MED</title>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="site/site.css">
+  <link rel="stylesheet" href="style.css" id="app-css">
+  <link rel="stylesheet" href="site/site.css" id="site-css">
+  <link rel="stylesheet" href="landing/welcome.css" id="welcome-css" disabled>
   <script src="theme.js"></script>
 </head>
 <!-- The same design as the website's hospital system (apps/hospital/src/system-ui/system.css + med1-theme.css + landing/med1-palette.css). -->
 <body>
+<!-- The website's welcome page itself (apps/hospital/src/landing), built into the app by scripts/build-welcome.mjs -->
+<div id="lp-welcome" hidden></div>
 <div class="lp sx" id="sx-root">
   <div class="sx-room sx-record" aria-hidden="true"><span class="sx-record-glow"></span><svg class="sx-record-mark" viewBox="-4 -4 72 72"><rect x="8" y="9" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-5;--dy:-4;--d:0.6"></rect><rect x="25" y="9" width="31" height="12" rx="3" class="sx-record-mod" data-style="--dx:4;--dy:-5;--d:1"></rect><rect x="8" y="26" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-6;--dy:0;--d:0.8"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="sx-record-lit" data-style="--dx:7;--dy:0;--d:1.4"></rect><rect x="8" y="43" width="12" height="12" rx="3" class="sx-record-mod" data-style="--dx:-5;--dy:4;--d:0.7"></rect><rect x="25" y="43" width="31" height="12" rx="3" class="sx-record-mod" data-style="--dx:4;--dy:5;--d:1.1"></rect></svg><svg class="sx-record-echo" viewBox="5 5 54 54"><rect x="8" y="9" width="12" height="12" rx="3"></rect><rect x="25" y="9" width="31" height="12" rx="3"></rect><rect x="8" y="26" width="12" height="12" rx="3"></rect><rect x="25" y="26" width="19" height="12" rx="3" class="sx-record-lit"></rect><rect x="8" y="43" width="12" height="12" rx="3"></rect><rect x="25" y="43" width="31" height="12" rx="3"></rect></svg></div>
   <div class="sx-frame"><div class="sx-col">
@@ -45,9 +48,7 @@
         <p class="hero-l">التسجيل والأجنحة والطوارئ والمختبر والصيدلية والمستودعات، تعمل على المريض نفسه في اللحظة نفسها.</p>
         <div class="sx-row hero-acts">
           <button type="button" class="sx-btn sx-btn-primary" id="w-signin">تسجيل الدخول</button>
-          <button type="button" class="sx-btn sx-btn-ghost" id="w-desk">جهاز مشترك: الدخول بالاسم والرمز</button>
         </div>
-        <p class="hero-s" id="w-where" hidden></p>
       </div>
       <ol class="chapters">
         <li class="sx-panel"><span class="ch-k">01</span><h2 class="sx-h2">الوصول</h2><p>الفرز في الطوارئ والتسجيل يفتحان سجلًا واحدًا تراه كل الأقسام.</p></li>
@@ -88,6 +89,10 @@
         <button type="button" class="sx-btn sx-btn-ghost" id="si-google">المتابعة باستخدام Google</button>
         <button type="button" class="sx-btn sx-btn-ghost" id="si-phone">رقم الجوال</button>
       </div>
+      <div class="sx-row alt-ways">
+        <button type="button" class="sx-btn sx-btn-ghost" id="w-desk">جهاز مشترك: الدخول بالاسم والرمز</button>
+      </div>
+      <p class="sx-note" id="w-where" hidden></p>
       <p class="sx-note">نسيت كلمة المرور؟ غيّرها من صفحة الدخول على الموقع، ثم ادخل هنا بالجديدة. لا يحفظ التطبيق كلمة المرور؛ يبقى على هذا الكمبيوتر بصمة مشفرة منها فقط، للدخول بدون إنترنت خلال 3 أيام.</p>
     </section>
 
@@ -887,6 +892,7 @@
 
   <script src="icons.js"></script>
   <script src="nav-icons.js"></script>
+  <script src="landing/welcome.js"></script>
   <script src="app.js"></script>
   <script src="online.js"></script>
   <script src="online-finance.js"></script>

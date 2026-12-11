@@ -633,6 +633,12 @@ impl Gateway {
         Ok(r.get("ticket").and_then(serde_json::Value::as_str).filter(|t| t.len() <= 1000 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).map(str::to_string))
     }
 
+    /// The plan prices shown on the welcome page, as on the website (public; no sign-in).
+    pub async fn prices(&self) -> Result<serde_json::Value, SyncError> {
+        let (s, b) = self.send(self.http.get(self.url("prices"))).await?;
+        Self::parse(s, &b)
+    }
+
     /// The website's address (the same server as the gateway).
     pub fn site(&self) -> &str {
         &self.base

@@ -103,6 +103,56 @@
       var dot = document.createElement("span"); dot.className = "sx-dock-dot"; dot.setAttribute("aria-hidden", "true");
       li.appendChild(a); li.appendChild(dot); ul.appendChild(li);
     });
+    // The website's dock motion (shell.tsx Dock, dock-math.ts): icons grow around the pointer with a cosine falloff, up to 1.6x
+    // within 150px, written straight to the tiles once per frame; the size eases back when the pointer leaves. Arrow keys move along it.
+    var BASE = 46, MAX = 1.6, RANGE = 150, centres = [], frame = null, px = 0;
+    function tiles() { return Array.prototype.filter.call(ul.querySelectorAll(".sx-dock-i"), function (el) { return !el.parentNode.hidden; }); }
+    function grow(d) { d = Math.abs(d); return !isFinite(d) || d >= RANGE ? 1 : 1 + (MAX - 1) * ((Math.cos((Math.PI * d) / RANGE) + 1) / 2); }
+    function paint() {
+      frame = null;
+      tiles().forEach(function (el, n) {
+        var s = (BASE * grow(px - centres[n])).toFixed(1) + "px";
+        if (el.style.width !== s) { el.style.width = s; el.style.height = s; }
+      });
+    }
+    function settle() {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      ul.removeAttribute("data-tracking");
+      tiles().forEach(function (el) { el.style.width = ""; el.style.height = ""; });
+    }
+    ul.addEventListener("pointerenter", function (e) {
+      if (e.pointerType !== "mouse") return;
+      centres = tiles().map(function (el) { var r = el.getBoundingClientRect(); return r.left + r.width / 2; });
+    });
+    ul.addEventListener("pointermove", function (e) {
+      if (e.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.innerWidth < 768) return;
+      px = e.clientX;
+      ul.setAttribute("data-tracking", "");
+      if (frame === null) frame = requestAnimationFrame(paint);
+    });
+    ul.addEventListener("pointerleave", settle);
+    ul.addEventListener("click", settle);
+    ul.addEventListener("keydown", function (e) {
+      var all = tiles(), from = all.indexOf(document.activeElement), n = all.length, to = null;
+      if (from < 0 || !n) return;
+      if (e.key === "ArrowLeft") to = (from + 1) % n;            // right to left, as on the website (dock-math nextIndex)
+      else if (e.key === "ArrowRight") to = (from - 1 + n) % n;
+      else if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = n - 1;
+      if (to === null) return;
+      e.preventDefault();
+      all[to].focus();
+    });
+    // The name shows on keyboard focus too, as on the website.
+    ul.addEventListener("focusin", function (e) {
+      var a = e.target;
+      if (!a.classList || !a.classList.contains("sx-dock-i") || !a.matches(":focus-visible")) return;
+      if (tip) tip.remove();
+      tip = document.createElement("span"); tip.className = "sx-dock-tip"; tip.setAttribute("aria-hidden", "true");
+      tip.textContent = a.getAttribute("aria-label"); a.parentNode.insertBefore(tip, a);
+    });
+    ul.addEventListener("focusout", function () { if (tip) { tip.remove(); tip = null; } });
     // The side panel: the website's markup (shell.tsx SidePanel). The edge and the handle open it, the top bar button toggles it.
     var list = document.getElementById("sx-spanel-list"), box = null, group = null;
     NAV.filter(function (i) { return i.panel; }).forEach(function (i) {
@@ -161,7 +211,27 @@
   function dockIcon(btn, on) { btn.innerHTML = (window.MED_ICONS || {})[btn.dataset.icon + (on ? "-fill" : "-light")] || ""; }
   var AREAS = { "v-home": "d-today", "v-lab": "d-lab", "v-results": "d-lab", "v-pharmacy": "d-ph", "v-dispense": "d-ph", "v-imaging": "d-img", "v-study": "d-img", "v-blood": "d-bl", "v-tx": "d-bl", "v-theatre": "d-th", "v-case": "d-th", "v-icu": "d-wards", "v-icuf": "d-wards", "v-cash": "d-cash", "v-pay": "d-cash", "v-stores": "d-st", "v-issue": "d-st", "v-recv": "d-st" };
   var DOCK = NAV.map(function (i) { return i.id; });
+  // The welcome page is the website's own (ui/landing/welcome.js), drawn over the whole window with the website's stylesheet;
+  // the app's stylesheets are off meanwhile, and back on for every other screen. Without that file the plain welcome below shows.
+  var PRICES = "med:v1:prices";
+  function savedPrices() { try { return JSON.parse(localStorage.getItem(PRICES) || "{}") || {}; } catch { return {}; } }
+  function landing(on) {
+    on = on && !!window.MEDWelcome;
+    $("sx-root").hidden = on; $("lp-welcome").hidden = !on;
+    $("welcome-css").disabled = !on; $("site-css").disabled = on; $("app-css").disabled = on;
+    document.body.className = on ? "med-ambient min-h-dvh font-sans text-fg antialiased" : "";
+    if (!window.MEDWelcome) return;
+    if (!on) { window.MEDWelcome.unmount(); return; }
+    window.MEDWelcome.mount($("lp-welcome"), { prices: savedPrices(), signIn: function () { say(""); show("v-signin"); $("si-email").focus(); } });
+    // The plan prices, as the website shows them; the last answer stays for when there is no internet.
+    call("public_prices").then(function (p) {
+      if (!p || typeof p !== "object") return;
+      try { localStorage.setItem(PRICES, JSON.stringify(p)); } catch { /* storage full */ }
+      if (!$("lp-welcome").hidden) window.MEDWelcome.prices(p);
+    }).catch(function () { /* offline: the saved prices stay */ });
+  }
   function show(id) {
+    landing(id === "v-welcome");
     views.forEach(function (v) { $(v).hidden = v !== id; });
     // Signed-in screens get the dock and the settings menu; the sign-in screens do not.
     var inside = ["v-welcome", "v-signin", "v-phone", "v-code", "v-linkme", "v-pair", "v-names", "v-pin", "v-newpin"].indexOf(id) < 0;
